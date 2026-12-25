@@ -34,7 +34,23 @@ jobs:
           keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=Kilat3D
           export CARGO_APK_RELEASE_KEYSTORE="$PWD/debug.jks" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
           export GN_ARGS="android_ndk_api_level=26"
-          V8_FROM_SOURCE=1 cargo apk build --release --lib --features v8
+          set -o pipefail
+          V8_FROM_SOURCE=1 cargo apk build --release --lib --features v8 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+      - name: Ringkasan error
+        if: failure()
+        run: |
+          grep -v 'rerun-if' build.log > bersih.log || true
+          grep -n -E -A12 'FAILED:|ninja: (error|build stopped)|ERROR at|(fatal )?error(\[E[0-9]+\])?:|undefined symbol|panicked at' bersih.log | cut -c1-400 | head -150 > error.txt || true
+          echo "=== ERROR ==="; cat error.txt
+          echo "=== 40 BARIS TERAKHIR ==="; tail -40 bersih.log | cut -c1-400
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: log-error
+          path: |
+            error.txt
+            bersih.log
+          if-no-files-found: ignore
       # Disimpan walau langkah di atas gagal, supaya V8 tidak perlu dibangun ulang
       - uses: actions/upload-artifact@v4
         if: always()
