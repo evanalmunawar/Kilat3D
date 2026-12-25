@@ -85,11 +85,32 @@ pub fn run(event_loop: EventLoop<()>) {
         Err(e) => format!("gagal: {e}"),
     };
     // catch_unwind: kalau WebGPU panik di HP tertentu, pesannya tampil di layar, bukan force close
+    // Simpan pesan dan lokasi panik supaya bisa dibaca di layar HP
+    #[cfg(feature = "v8")]
+    static PANIK: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    #[cfg(feature = "v8")]
+    std::panic::set_hook(Box::new(|info| {
+        log::error!("{info}");
+        if let Ok(mut p) = PANIK.lock() {
+            // hanya panik pertama, itu penyebab aslinya
+            if p.is_empty() {
+                *p = info.to_string();
+            }
+        }
+    }));
     #[cfg(feature = "v8")]
     let bench = match std::panic::catch_unwind(|| webgpu::report(include_str!("../js/main.js"))) {
         Ok(Ok(text)) => format!("{bench}\n{text}"),
         Ok(Err(e)) => format!("{bench}\nV8/WebGPU gagal: {e}"),
-        Err(_) => format!("{bench}\nV8/WebGPU panik"),
+        Err(_) => {
+            let pesan = PANIK.lock().map(|p| p.clone()).unwrap_or_default();
+            // buang awalan folder cargo yang panjang
+            let pesan = match pesan.find("index.crates.io-") {
+                Some(i) => format!("di {}", pesan[i..].split_once('/').map_or("", |x| x.1)),
+                None => pesan,
+            };
+            format!("{bench}\nV8/WebGPU panik:\n{}", pesan.chars().take(600).collect::<String>())
+        }
     };
     log::info!("bench JS: {bench}");
     event_loop.set_control_flow(ControlFlow::Poll);
