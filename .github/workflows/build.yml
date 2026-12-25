@@ -1,0 +1,24 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --release
+      - run: cargo build --release
+      - uses: actions/upload-artifact@v4
+        with: { name: rt3-linux-x64, path: target/release/rt3-desktop }
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add aarch64-linux-android
+      - run: cargo install cargo-apk --version 0.10.0 --locked
+      - run: |
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=rt3
+          export CARGO_APK_RELEASE_KEYSTORE="$PWD/debug.jks" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
+          cargo apk build --release --lib
+      - uses: actions/upload-artifact@v4
+        with: { name: rt3-android-arm64, path: target/release/apk/*.apk }
