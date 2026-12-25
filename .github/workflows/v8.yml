@@ -12,6 +12,20 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev
       - run: rustup target add aarch64-linux-android
       - run: cargo install cargo-apk --version 0.10.0 --locked
+      - name: Ambil source lengkap rusty_v8 lalu tambal untuk Android
+        run: |
+          git clone --depth 1 --branch v158.1.0 --recurse-submodules --shallow-submodules https://github.com/denoland/rusty_v8 "$RUNNER_TEMP/rusty_v8"
+          cd "$RUNNER_TEMP/rusty_v8"
+          # variabel yang tidak pernah didefinisikan
+          sed -i 's/${android_ndk_version}/r26c/' build/config/android/BUILD.gn
+          # dependensi test runner yang tidak kita pakai
+          sed -i 's|data_deps = \[ "//build/android:test_runner_py" \]|data_deps = []|' v8/tools/BUILD.gn
+          # sysroot host, tidak dipasang otomatis untuk target Android
+          python3 build/linux/sysroot_scripts/install-sysroot.py --arch=amd64
+          # GN mencari NDK di lokasi lain daripada tempat build.rs mengunduhnya
+          mkdir -p third_party/android_toolchain
+          ln -sfn ../android_ndk third_party/android_toolchain/ndk
+          printf '\n[patch.crates-io]\nv8 = { path = "%s" }\n' "$RUNNER_TEMP/rusty_v8" >> "$GITHUB_WORKSPACE/Cargo.toml"
       - run: |
           export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
           TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
@@ -19,6 +33,7 @@ jobs:
           export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$TOOLCHAIN/sysroot --target=aarch64-linux-android26"
           keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=Kilat3D
           export CARGO_APK_RELEASE_KEYSTORE="$PWD/debug.jks" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
+          export GN_ARGS="android_ndk_api_level=26"
           V8_FROM_SOURCE=1 cargo apk build --release --lib --features v8
       # Disimpan walau langkah di atas gagal, supaya V8 tidak perlu dibangun ulang
       - uses: actions/upload-artifact@v4
