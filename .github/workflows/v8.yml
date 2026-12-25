@@ -35,7 +35,16 @@ jobs:
           export CARGO_APK_RELEASE_KEYSTORE="$PWD/debug.jks" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
           export GN_ARGS="android_ndk_api_level=26"
           set -o pipefail
-          V8_FROM_SOURCE=1 cargo apk build --release --lib --features v8 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          build() { V8_FROM_SOURCE=1 cargo apk build --release --lib --features v8 2>&1 | tee "$GITHUB_WORKSPACE/build.log"; }
+          # Percobaan pertama mengunduh clang milik Chromium, tapi tanpa runtime Android.
+          # Kalau gagal, salin runtime itu dari NDK lalu lanjutkan.
+          if ! build; then
+            LIBDIR=$(echo "$GITHUB_WORKSPACE"/target/aarch64-linux-android/release/build/clang/lib/clang/*/lib)
+            mkdir -p "$LIBDIR/linux"
+            cp -r "$TOOLCHAIN"/lib/clang/*/lib/linux/. "$LIBDIR/linux/"
+            test -f "$LIBDIR/linux/libclang_rt.builtins-aarch64-android.a"
+            build
+          fi
       - name: Ringkasan error
         if: failure()
         run: |
