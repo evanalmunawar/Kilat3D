@@ -1,0 +1,28 @@
+# Eksperimen: build V8 dari source untuk Android. Lama, jadi hanya dijalankan manual.
+name: v8-android
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kosongkan disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+      - run: sudo apt-get update && sudo apt-get install -y libglib2.0-dev
+      - run: rustup target add aarch64-linux-android
+      - run: cargo install cargo-apk --version 0.10.0 --locked
+      - run: |
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
+          export CLANG_PATH="$TOOLCHAIN/bin/clang"
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$TOOLCHAIN/sysroot --target=aarch64-linux-android26"
+          keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=Kilat3D
+          export CARGO_APK_RELEASE_KEYSTORE="$PWD/debug.jks" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
+          V8_FROM_SOURCE=1 cargo apk build --release --lib --features v8
+      # Disimpan walau langkah di atas gagal, supaya V8 tidak perlu dibangun ulang
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: librusty_v8-android, path: "target/**/librusty_v8.a", if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: kilat3d-v8-android-arm64, path: target/release/apk/*.apk }
