@@ -1,7 +1,7 @@
 mod gfx;
 mod script;
 #[cfg(feature = "v8")]
-mod script_v8;
+mod webgpu;
 
 use std::{sync::Arc, time::Instant};
 use winit::{
@@ -84,10 +84,12 @@ pub fn run(event_loop: EventLoop<()>) {
         Ok(ms) => format!("{ms:.2} ms/frame"),
         Err(e) => format!("gagal: {e}"),
     };
+    // catch_unwind: kalau WebGPU panik di HP tertentu, pesannya tampil di layar, bukan force close
     #[cfg(feature = "v8")]
-    let bench = match script_v8::bench(include_str!("../js/main.js")) {
-        Some(ms) => format!("{bench}\nBENCH V8: {ms:.2} ms/frame"),
-        None => format!("{bench}\nBENCH V8: gagal"),
+    let bench = match std::panic::catch_unwind(|| webgpu::report(include_str!("../js/main.js"))) {
+        Ok(Ok(text)) => format!("{bench}\n{text}"),
+        Ok(Err(e)) => format!("{bench}\nV8/WebGPU gagal: {e}"),
+        Err(_) => format!("{bench}\nV8/WebGPU panik"),
     };
     log::info!("bench JS: {bench}");
     event_loop.set_control_flow(ControlFlow::Poll);
