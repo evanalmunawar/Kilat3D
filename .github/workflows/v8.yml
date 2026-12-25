@@ -20,6 +20,9 @@ jobs:
           sed -i 's/${android_ndk_version}/r26c/' build/config/android/BUILD.gn
           # dependensi test runner yang tidak kita pakai
           sed -i 's|data_deps = \[ "//build/android:test_runner_py" \]|data_deps = []|' v8/tools/BUILD.gn
+          # bindgen internal V8 (untuk komputer build) tidak boleh ikut membaca setelan Android kita
+          sed -i 's/^        env = os.environ$/&\n        for k in [k for k in env if k in ("TARGET", "CLANG_PATH") or k.startswith("BINDGEN_EXTRA_CLANG_ARGS")]:\n            del env[k]/' build/rust/gni_impl/run_bindgen.py
+          grep -q 'del env\[k\]' build/rust/gni_impl/run_bindgen.py
           # sysroot host, tidak dipasang otomatis untuk target Android
           python3 build/linux/sysroot_scripts/install-sysroot.py --arch=amd64
           # GN mencari NDK di lokasi lain daripada tempat build.rs mengunduhnya
