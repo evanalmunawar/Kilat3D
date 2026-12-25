@@ -1,0 +1,38 @@
+# Memakai ulang librusty_v8.a dari run v8-android, jadi V8 tidak dikompilasi lagi
+name: v8-cepat
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ambil V8 yang sudah jadi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=librusty_v8-android&per_page=1" --jq '.artifacts[0].workflow_run.id')
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n librusty_v8-android -D "$RUNNER_TEMP/v8"
+          # Binding Android tidak tersimpan; dipakai binding Linux arm64 (sama-sama 64-bit)
+          curl -sfL -o "$RUNNER_TEMP/v8/binding.rs" https://github.com/denoland/rusty_v8/releases/download/v158.1.0/src_binding_release_aarch64-unknown-linux-gnu.rs
+      - run: rustup target add aarch64-linux-android
+      - run: cargo install cargo-apk --version 0.10.0 --locked
+      - run: |
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          TOOLCHAIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
+          export CLANG_PATH="$TOOLCHAIN/bin/clang"
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--sysroot=$TOOLCHAIN/sysroot --target=aarch64-linux-android26"
+          export RUSTY_V8_ARCHIVE=$(find "$RUNNER_TEMP/v8" -name librusty_v8.a)
+          export RUSTY_V8_SRC_BINDING_PATH="$RUNNER_TEMP/v8/binding.rs"
+          keytool -genkeypair -keystore debug.jks -storepass android -keypass android -alias k -keyalg RSA -validity 10000 -dname CN=Kilat3D
+          export CARGO_APK_RELEASE_KEYSTORE="$PWD/debug.jks" CARGO_APK_RELEASE_KEYSTORE_PASSWORD=android
+          cargo apk build --release --lib --features v8
+      - name: Cek tidak ada fungsi yang hilang di Android
+        run: |
+          SO=$(find target -name libkilat3d.so | head -1)
+          HILANG=$(readelf --dyn-syms -W "$SO" | awk '$7=="UND" && $5!="WEAK" && $8!="" && $8 !~ /@LIBC/ {print $8}' | grep -vE '^(A[A-Z][A-Za-z]+_|__android_log)' || true)
+          if [ -n "$HILANG" ]; then echo "Fungsi hilang: $HILANG"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with: { name: kilat3d-v8-android-arm64, path: target/release/apk/*.apk }
