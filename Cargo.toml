@@ -16,6 +16,7 @@ wgpu = "27"
 rquickjs = "0.15"
 pollster = "0.4"
 font8x8 = "0.3"
+v8 = { version = "158.1.0", optional = true }
 log = "0.4"
 env_logger = "0.11"
 

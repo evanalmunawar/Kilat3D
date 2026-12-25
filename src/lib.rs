@@ -1,5 +1,7 @@
 mod gfx;
 mod script;
+#[cfg(feature = "v8")]
+mod script_v8;
 
 use std::{sync::Arc, time::Instant};
 use winit::{
@@ -81,6 +83,11 @@ pub fn run(event_loop: EventLoop<()>) {
     let bench = match script.bench() {
         Ok(ms) => format!("{ms:.2} ms/frame"),
         Err(e) => format!("gagal: {e}"),
+    };
+    #[cfg(feature = "v8")]
+    let bench = match script_v8::bench(include_str!("../js/main.js")) {
+        Some(ms) => format!("{bench}\nBENCH V8: {ms:.2} ms/frame"),
+        None => format!("{bench}\nBENCH V8: gagal"),
     };
     log::info!("bench JS: {bench}");
     event_loop.set_control_flow(ControlFlow::Poll);
