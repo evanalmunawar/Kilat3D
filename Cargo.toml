@@ -1,5 +1,5 @@
 [package]
-name = "rt3"
+name = "kilat3d"
 version = "0.1.0"
 edition = "2021"
 
@@ -7,7 +7,7 @@ edition = "2021"
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "rt3-desktop"
+name = "kilat3d-desktop"
 path = "src/main.rs"
 
 [dependencies]
@@ -25,8 +25,8 @@ android_logger = "0.15"
 rquickjs = { version = "0.15", features = ["bindgen"] }
 
 [package.metadata.android]
-package = "dev.rt3.spike"
-apk_name = "rt3"
+package = "dev.kilat3d.spike"
+apk_name = "kilat3d"
 build_targets = ["aarch64-linux-android"]
 
 [package.metadata.android.sdk]

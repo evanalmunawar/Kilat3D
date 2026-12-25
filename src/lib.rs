@@ -32,7 +32,7 @@ impl App {
 impl ApplicationHandler for App {
     // Android membuat dan menghancurkan surface saat app masuk/keluar layar
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        let window = Arc::new(el.create_window(Window::default_attributes().with_title("rt3")).expect("window"));
+        let window = Arc::new(el.create_window(Window::default_attributes().with_title("Kilat3D")).expect("window"));
         self.gfx = Some(gfx::Gfx::new(window.clone()));
         window.request_redraw();
         self.window = Some(window);
@@ -93,6 +93,6 @@ pub fn run(event_loop: EventLoop<()>) {
 #[no_mangle]
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
     use winit::platform::android::EventLoopBuilderExtAndroid;
-    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("rt3"));
+    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("kilat3d"));
     run(EventLoop::builder().with_android_app(app).build().expect("event loop"));
 }
