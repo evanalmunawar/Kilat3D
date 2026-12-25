@@ -1,0 +1,38 @@
+[package]
+name = "rt3"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "rt3-desktop"
+path = "src/main.rs"
+
+[dependencies]
+winit = "0.30"
+wgpu = "27"
+rquickjs = "0.15"
+pollster = "0.4"
+font8x8 = "0.3"
+log = "0.4"
+env_logger = "0.11"
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30", features = ["android-native-activity"] }
+android_logger = "0.15"
+rquickjs = { version = "0.15", features = ["bindgen"] }
+
+[package.metadata.android]
+package = "dev.rt3.spike"
+apk_name = "rt3"
+build_targets = ["aarch64-linux-android"]
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[profile.release]
+strip = true
+lto = "thin"
