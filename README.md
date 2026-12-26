@@ -1,6 +1,6 @@
 # Kilat3D
 
-Runtime game 3D yang menjalankan JavaScript (V8) dan WebGPU tanpa browser. three.js belum dipasang.
+Runtime game 3D yang menjalankan JavaScript (V8) dan WebGPU tanpa browser. three.js 0.187.0 (WebGPURenderer) ditanam di binary. Adegannya di `js/game.js`.
 
 - Linux (V8): `cargo run --release --features v8`
 - Android: jalankan workflow `v8-cepat`, unduh artifact `kilat3d-v8-android-arm64`.

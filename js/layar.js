@@ -1,35 +1,55 @@
-// Renderer di layar, seluruhnya lewat WebGPU dari JavaScript. SHADER dan SHADER_TEKS diisi dari Rust.
-globalThis.kilat = { error: "", gpu: "" };
+// Lingkungan "mirip browser" untuk three.js: canvas, requestAnimationFrame, dan teks info.
+// SHADER_TEKS diisi dari Rust. Adegannya ada di game.js.
+globalThis.kilat = { error: "", gpu: "", ms: 0 };
+globalThis.self = globalThis.window = globalThis;
+globalThis.performance = { now: () => kilat.ms };
+// Layar HP hanya bisa dibaca lewat gambar, jadi error three.js ikut ditampilkan
+console.error = (...a) => { kilat.error ||= a.map(String).join(" "); };
+
+let antrean = [], nomor = 0;
+globalThis.requestAnimationFrame = (f) => { antrean.push([++nomor, f]); return nomor; };
+globalThis.cancelAnimationFrame = (id) => { antrean = antrean.filter((x) => x[0] !== id); };
 (async () => {
   const g = Deno.core.loadExtScript("ext:deno_webgpu/00_init.js").loadWebGPU();
   g.initGPU();
+  Object.assign(globalThis, g); // GPUBufferUsage, GPUTextureUsage, dst.
+  globalThis.navigator = { gpu: g.gpu, userAgent: "Kilat3D" };
   const adapter = await g.gpu.requestAdapter();
   if (!adapter) throw new Error("adapter tidak ada");
   const device = await adapter.requestDevice();
+  // deno_webgpu selalu memberi device tingkat "core" tapi tidak mencantumkannya di features.
+  // Tanpa ini three.js masuk mode kompatibilitas dan anti-aliasing mati.
+  Object.defineProperty(device, "features", {
+    value: new Set([...device.features, "core-features-and-limits"]),
+  });
   device.addEventListener("uncapturederror", (e) => { kilat.error ||= e.error.message; });
   const format = g.gpu.getPreferredCanvasFormat();
   kilat.gpu = adapter.info.description || adapter.info.device || "GPU";
 
-  const buat = (code, buffers) => {
-    const module = device.createShaderModule({ code });
-    return device.createRenderPipeline({
-      layout: "auto",
-      vertex: { module, buffers },
-      fragment: { module, targets: [{ format }] },
-    });
-  };
-  const segitiga = buat(SHADER, []);
-  const huruf = buat(SHADER_TEKS, [{
-    arrayStride: 8,
-    attributes: [{ shaderLocation: 0, offset: 0, format: "float32x2" }],
-  }]);
-  const uniform = device.createBuffer({ size: 16,
-    usage: g.GPUBufferUsage.UNIFORM | g.GPUBufferUsage.COPY_DST });
-  const bind = device.createBindGroup({ layout: segitiga.getBindGroupLayout(0),
-    entries: [{ binding: 0, resource: { buffer: uniform } }] });
-  const u = new Float32Array(4);
+  const module = device.createShaderModule({ code: SHADER_TEKS });
+  const huruf = device.createRenderPipeline({
+    layout: "auto",
+    vertex: { module, buffers: [{
+      arrayStride: 8,
+      attributes: [{ shaderLocation: 0, offset: 0, format: "float32x2" }],
+    }] },
+    fragment: { module, targets: [{ format }] },
+  });
   let context = null, teks = null, jumlah = 0;
 
+  // Yang dilihat three.js tetap sama, walau context asli di bawahnya diganti saat app
+  // keluar-masuk layar. configure() sengaja kosong: surface diatur oleh Rust.
+  kilat.context = {
+    configure() {},
+    unconfigure() {},
+    getCurrentTexture: () => context.getCurrentTexture(),
+  };
+  kilat.canvas = {
+    width: 1, height: 1, style: {},
+    getContext: () => kilat.context,
+    setAttribute() {}, addEventListener() {}, removeEventListener() {},
+  };
+  kilat.device = device;
   // Dipanggil Rust tiap kali surface baru ada (termasuk setelah app kembali ke layar)
   kilat.sambung = (c) => {
     context = c;
@@ -51,24 +71,22 @@ globalThis.kilat = { error: "", gpu: "" };
     device.queue.writeBuffer(teks, 0, new Float32Array(titik));
   };
 
-  kilat.frame = (t, aspek) => {
-    const [sudut, r, gr, b] = frame(t);
-    u[0] = sudut;
-    u[1] = aspek;
-    device.queue.writeBuffer(uniform, 0, u);
+  kilat.frame = (ms, lebar, tinggi) => {
+    kilat.ms = ms;
+    kilat.lebar = lebar;
+    kilat.tinggi = tinggi;
+    const sekarang = antrean;
+    antrean = [];
+    for (const [, f] of sekarang) f(ms);
+
+    if (!teks) return;
     const enc = device.createCommandEncoder();
     const pass = enc.beginRenderPass({ colorAttachments: [{
-      view: context.getCurrentTexture().createView(),
-      loadOp: "clear", storeOp: "store", clearValue: [r, gr, b, 1],
+      view: context.getCurrentTexture().createView(), loadOp: "load", storeOp: "store",
     }] });
-    pass.setPipeline(segitiga);
-    pass.setBindGroup(0, bind);
-    pass.draw(3);
-    if (teks) {
-      pass.setPipeline(huruf);
-      pass.setVertexBuffer(0, teks);
-      pass.draw(jumlah);
-    }
+    pass.setPipeline(huruf);
+    pass.setVertexBuffer(0, teks);
+    pass.draw(jumlah);
     pass.end();
     device.queue.submit([enc.finish()]);
   };

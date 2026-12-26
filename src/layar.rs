@@ -1,7 +1,7 @@
 //! Menyambungkan surface jendela ke JavaScript. Surface dibuat di instance wgpu-core milik
 //! deno_webgpu, lalu diberikan ke JavaScript sebagai GPUCanvasContext.
 use crate::webgpu::{eval, runtime};
-use deno_core::{v8, JsRuntime, PollEventLoopOptions};
+use deno_core::{v8, JsRuntime, ModuleSpecifier, PollEventLoopOptions, StaticModuleLoader};
 use deno_webgpu::canvas::{self, ContextData, Descriptor, GPUCanvasContext, SurfaceData};
 use std::{cell::RefCell, rc::Rc, task::Poll};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -25,18 +25,16 @@ impl Layar {
     pub fn new() -> Result<Self, String> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
         let guard = rt.enter();
-        let mut js = runtime();
+        let mut js = runtime(Some(Rc::new(modul()?)));
         let main = include_str!("../js/main.js");
         js.execute_script("main.js", main.to_string()).map_err(|e| e.to_string())?;
         let bench = eval(&mut js, "bench().toFixed(2)")?;
-        let shader = format!(
-            "globalThis.SHADER = {:?};\nglobalThis.SHADER_TEKS = {:?};",
-            include_str!("shader.wgsl"),
-            include_str!("text.wgsl")
-        );
+        let shader = format!("globalThis.SHADER_TEKS = {:?};", include_str!("text.wgsl"));
         js.execute_script("shader.js", shader).map_err(|e| e.to_string())?;
         js.execute_script("layar.js", include_str!("../js/layar.js").to_string()).map_err(|e| e.to_string())?;
         rt.block_on(js.run_event_loop(PollEventLoopOptions::default())).map_err(|e| e.to_string())?;
+        cek(&mut js)?;
+        rt.block_on(muat_game(&mut js))?;
         cek(&mut js)?;
         let gpu = eval(&mut js, "kilat.gpu")?;
         drop(guard);
@@ -130,8 +128,7 @@ impl Layar {
             (surface.width, surface.height)
         };
         let _guard = self.rt.enter();
-        let aspek = width as f32 / height as f32;
-        let hasil = eval(&mut self.js, format!("kilat.frame({t}, {aspek}); ''"));
+        let hasil = eval(&mut self.js, format!("kilat.frame({}, {width}, {height}); ''", t * 1000.0));
         // tekstur layar harus selalu ditampilkan atau dibuang, juga saat frame gagal,
         // karena wgpu panik kalau surface dihancurkan selagi teksturnya masih dipegang
         self.selesaikan(hasil.is_ok())?;
@@ -191,6 +188,28 @@ impl Layar {
             log::info!("surface dilepas");
         }
     }
+}
+
+/// game.js dan three.js ditanam di binary, dimuat sebagai ES module
+async fn muat_game(js: &mut JsRuntime) -> Result<(), String> {
+    let utama = url("game.js")?;
+    let id = js.load_main_es_module(&utama).await.map_err(|e| e.to_string())?;
+    let hasil = js.mod_evaluate(id);
+    js.run_event_loop(PollEventLoopOptions::default()).await.map_err(|e| e.to_string())?;
+    hasil.await.map_err(|e| e.to_string())
+}
+
+fn url(nama: &str) -> Result<ModuleSpecifier, String> {
+    ModuleSpecifier::parse(&format!("file:///kilat/{nama}")).map_err(|e| e.to_string())
+}
+
+pub fn modul() -> Result<StaticModuleLoader, String> {
+    Ok(StaticModuleLoader::new([
+        (url("game.js")?, include_str!("../js/game.js")),
+        (url("vendor/three.webgpu.js")?, include_str!("../js/vendor/three.webgpu.js")),
+        (url("vendor/three.core.js")?, include_str!("../js/vendor/three.core.js")),
+        (url("vendor/three.tsl.js")?, include_str!("../js/vendor/three.tsl.js")),
+    ]))
 }
 
 /// Error yang dicatat JavaScript (termasuk error WebGPU yang tidak tertangkap)

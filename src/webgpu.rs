@@ -1,7 +1,7 @@
 #[cfg(test)]
 use deno_core::PollEventLoopOptions;
-use deno_core::{Extension, ExtensionFileSource, ExtensionFileSourceCode, JsRuntime, RuntimeOptions};
-use std::sync::Arc;
+use deno_core::{Extension, ExtensionFileSource, ExtensionFileSourceCode, JsRuntime, ModuleLoader, RuntimeOptions};
+use std::{rc::Rc, sync::Arc};
 
 include!(concat!(env!("OUT_DIR"), "/sumber_js.rs"));
 
@@ -23,8 +23,9 @@ fn tanam(mut ext: Extension) -> Extension {
 }
 
 /// JsRuntime dengan WebGPU terpasang
-pub fn runtime() -> JsRuntime {
+pub fn runtime(module_loader: Option<Rc<dyn ModuleLoader>>) -> JsRuntime {
     JsRuntime::new(RuntimeOptions {
+        module_loader,
         extensions: [
             deno_webidl::deno_webidl::init(),
             deno_web::deno_web::init(Arc::new(deno_web::BlobStore::default()), None, false, Default::default()),
@@ -41,7 +42,7 @@ pub fn runtime() -> JsRuntime {
 pub fn report(main_js: &str) -> Result<String, String> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async {
-        let mut js = runtime();
+        let mut js = runtime(None);
         js.execute_script("main.js", main_js.to_string()).map_err(|e| e.to_string())?;
         let bench = eval(&mut js, "bench().toFixed(2)")?;
         js.execute_script("probe.js", include_str!("../js/probe.js")).map_err(|e| e.to_string())?;
