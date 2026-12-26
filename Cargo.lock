@@ -1855,6 +1855,7 @@ dependencies = [
  "rquickjs",
  "tokio",
  "wgpu",
+ "wgpu-types 29.0.1",
  "winit",
 ]
 

@@ -1,16 +1,26 @@
+#[cfg(feature = "v8")]
+mod app_v8;
 mod gfx;
+#[cfg(feature = "v8")]
+mod layar;
+#[cfg(not(feature = "v8"))]
 mod script;
+mod teks;
 #[cfg(feature = "v8")]
 mod webgpu;
 
+use winit::event_loop::EventLoop;
+#[cfg(not(feature = "v8"))]
 use std::{sync::Arc, time::Instant};
+#[cfg(not(feature = "v8"))]
 use winit::{
     application::ApplicationHandler,
     event::WindowEvent,
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow},
     window::{Window, WindowId},
 };
 
+#[cfg(not(feature = "v8"))]
 struct App {
     script: script::Script,
     window: Option<Arc<Window>>,
@@ -22,6 +32,7 @@ struct App {
     bench: String,
 }
 
+#[cfg(not(feature = "v8"))]
 impl App {
     fn show_info(&mut self) {
         if let Some(gfx) = self.gfx.as_mut() {
@@ -31,6 +42,7 @@ impl App {
     }
 }
 
+#[cfg(not(feature = "v8"))]
 impl ApplicationHandler for App {
     // Android membuat dan menghancurkan surface saat app masuk/keluar layar
     fn resumed(&mut self, el: &ActiveEventLoop) {
@@ -78,39 +90,17 @@ impl ApplicationHandler for App {
     }
 }
 
+#[cfg(feature = "v8")]
+pub fn run(event_loop: EventLoop<()>) {
+    app_v8::run(event_loop);
+}
+
+#[cfg(not(feature = "v8"))]
 pub fn run(event_loop: EventLoop<()>) {
     let script = script::Script::new(include_str!("../js/main.js")).expect("main.js error");
     let bench = match script.bench() {
         Ok(ms) => format!("{ms:.2} ms/frame"),
         Err(e) => format!("gagal: {e}"),
-    };
-    // catch_unwind: kalau WebGPU panik di HP tertentu, pesannya tampil di layar, bukan force close
-    // Simpan pesan dan lokasi panik supaya bisa dibaca di layar HP
-    #[cfg(feature = "v8")]
-    static PANIK: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-    #[cfg(feature = "v8")]
-    std::panic::set_hook(Box::new(|info| {
-        log::error!("{info}");
-        if let Ok(mut p) = PANIK.lock() {
-            // hanya panik pertama, itu penyebab aslinya
-            if p.is_empty() {
-                *p = info.to_string();
-            }
-        }
-    }));
-    #[cfg(feature = "v8")]
-    let bench = match std::panic::catch_unwind(|| webgpu::report(include_str!("../js/main.js"))) {
-        Ok(Ok(text)) => format!("{bench}\n{text}"),
-        Ok(Err(e)) => format!("{bench}\nV8/WebGPU gagal: {e}"),
-        Err(_) => {
-            let pesan = PANIK.lock().map(|p| p.clone()).unwrap_or_default();
-            // buang awalan folder cargo yang panjang
-            let pesan = match pesan.find("index.crates.io-") {
-                Some(i) => format!("di {}", pesan[i..].split_once('/').map_or("", |x| x.1)),
-                None => pesan,
-            };
-            format!("{bench}\nV8/WebGPU panik:\n{}", pesan.chars().take(600).collect::<String>())
-        }
     };
     log::info!("bench JS: {bench}");
     event_loop.set_control_flow(ControlFlow::Poll);

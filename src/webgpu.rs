@@ -1,4 +1,6 @@
-use deno_core::{Extension, ExtensionFileSource, ExtensionFileSourceCode, JsRuntime, PollEventLoopOptions, RuntimeOptions};
+#[cfg(test)]
+use deno_core::PollEventLoopOptions;
+use deno_core::{Extension, ExtensionFileSource, ExtensionFileSourceCode, JsRuntime, RuntimeOptions};
 use std::sync::Arc;
 
 include!(concat!(env!("OUT_DIR"), "/sumber_js.rs"));
@@ -20,20 +22,26 @@ fn tanam(mut ext: Extension) -> Extension {
     ext
 }
 
+/// JsRuntime dengan WebGPU terpasang
+pub fn runtime() -> JsRuntime {
+    JsRuntime::new(RuntimeOptions {
+        extensions: [
+            deno_webidl::deno_webidl::init(),
+            deno_web::deno_web::init(Arc::new(deno_web::BlobStore::default()), None, false, Default::default()),
+            deno_webgpu::deno_webgpu::init(),
+        ]
+        .map(tanam)
+        .into(),
+        ..Default::default()
+    })
+}
+
 /// Uji beban V8 dan uji WebGPU dari JavaScript (deno_webgpu), hasilnya teks untuk layar
+#[cfg(test)]
 pub fn report(main_js: &str) -> Result<String, String> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async {
-        let mut js = JsRuntime::new(RuntimeOptions {
-            extensions: [
-                deno_webidl::deno_webidl::init(),
-                deno_web::deno_web::init(Arc::new(deno_web::BlobStore::default()), None, false, Default::default()),
-                deno_webgpu::deno_webgpu::init(),
-            ]
-            .map(tanam)
-            .into(),
-            ..Default::default()
-        });
+        let mut js = runtime();
         js.execute_script("main.js", main_js.to_string()).map_err(|e| e.to_string())?;
         let bench = eval(&mut js, "bench().toFixed(2)")?;
         js.execute_script("probe.js", include_str!("../js/probe.js")).map_err(|e| e.to_string())?;
@@ -43,8 +51,8 @@ pub fn report(main_js: &str) -> Result<String, String> {
     })
 }
 
-fn eval(js: &mut JsRuntime, code: &'static str) -> Result<String, String> {
-    let value = js.execute_script("eval.js", code).map_err(|e| e.to_string())?;
+pub fn eval(js: &mut JsRuntime, code: impl Into<String>) -> Result<String, String> {
+    let value = js.execute_script("eval.js", code.into()).map_err(|e| e.to_string())?;
     deno_core::scope!(scope, js);
     let local = deno_core::v8::Local::new(scope, value);
     Ok(local.to_rust_string_lossy(scope))
