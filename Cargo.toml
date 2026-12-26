@@ -21,13 +21,15 @@ deno_webgpu = { version = "0.229.0", optional = true }
 deno_web = { version = "0.293.0", optional = true }
 deno_webidl = { version = "0.262.0", optional = true }
 tokio = { version = "1", features = ["rt"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"], optional = true }
+deno_error = { version = "0.7", optional = true }
 # harus sama dengan yang dipakai deno_webgpu
 wgpu-types = { version = "29", optional = true }
 log = "0.4"
 env_logger = "0.11"
 
 [features]
-v8 = ["dep:deno_core", "dep:deno_webgpu", "dep:deno_web", "dep:deno_webidl", "dep:tokio", "dep:wgpu-types"]
+v8 = ["dep:deno_core", "dep:deno_webgpu", "dep:deno_web", "dep:deno_webidl", "dep:tokio", "dep:wgpu-types", "dep:image", "dep:deno_error"]
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30", features = ["android-native-activity"] }

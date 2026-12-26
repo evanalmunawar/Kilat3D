@@ -1,7 +1,7 @@
 // Lingkungan "mirip browser" untuk three.js: canvas, requestAnimationFrame, dan teks info.
 // SHADER_TEKS diisi dari Rust. Adegannya ada di game.js.
 // skala: resolusi render dibanding layar (diperbesar lagi oleh Android). catatan: teks tambahan di layar.
-globalThis.kilat = { error: "", gpu: "", ms: 0, skala: 1, catatan: "" };
+globalThis.kilat = { error: "", gpu: "", ms: 0, skala: 1, catatan: "", tombol: [], ketuk() {}, pungut: false };
 globalThis.self = globalThis.window = globalThis;
 globalThis.performance = { now: () => kilat.ms };
 // Layar HP hanya bisa dibaca lewat gambar, jadi error three.js ikut ditampilkan
@@ -13,6 +13,10 @@ globalThis.cancelAnimationFrame = (id) => { antrean = antrean.filter((x) => x[0]
 (async () => {
   const g = Deno.core.loadExtScript("ext:deno_webgpu/00_init.js").loadWebGPU();
   g.initGPU();
+  // yang dibutuhkan GLTFLoader
+  for (const nama of ["00_url", "03_abort_signal", "05_base64", "08_text_encoding"]) {
+    Object.assign(globalThis, Deno.core.loadExtScript(`ext:deno_web/${nama}.js`));
+  }
   Object.assign(globalThis, g); // GPUBufferUsage, GPUTextureUsage, dst.
   globalThis.navigator = { gpu: g.gpu, userAgent: "Kilat3D" };
   const adapter = await g.gpu.requestAdapter();

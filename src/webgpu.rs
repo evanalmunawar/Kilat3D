@@ -23,7 +23,7 @@ fn tanam(mut ext: Extension) -> Extension {
 }
 
 /// JsRuntime dengan WebGPU terpasang
-pub fn runtime(module_loader: Option<Rc<dyn ModuleLoader>>) -> JsRuntime {
+pub fn runtime(module_loader: Option<Rc<dyn ModuleLoader>>, tambahan: Vec<Extension>) -> JsRuntime {
     JsRuntime::new(RuntimeOptions {
         module_loader,
         extensions: [
@@ -32,7 +32,9 @@ pub fn runtime(module_loader: Option<Rc<dyn ModuleLoader>>) -> JsRuntime {
             deno_webgpu::deno_webgpu::init(),
         ]
         .map(tanam)
-        .into(),
+        .into_iter()
+        .chain(tambahan)
+        .collect(),
         ..Default::default()
     })
 }
@@ -42,7 +44,7 @@ pub fn runtime(module_loader: Option<Rc<dyn ModuleLoader>>) -> JsRuntime {
 pub fn report(main_js: &str) -> Result<String, String> {
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
     rt.block_on(async {
-        let mut js = runtime(None);
+        let mut js = runtime(None, vec![]);
         js.execute_script("main.js", main_js.to_string()).map_err(|e| e.to_string())?;
         let bench = eval(&mut js, "bench().toFixed(2)")?;
         js.execute_script("probe.js", include_str!("../js/probe.js")).map_err(|e| e.to_string())?;

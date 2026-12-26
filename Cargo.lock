@@ -1845,11 +1845,13 @@ version = "0.1.0"
 dependencies = [
  "android_logger",
  "deno_core",
+ "deno_error",
  "deno_web",
  "deno_webgpu",
  "deno_webidl",
  "env_logger",
  "font8x8",
+ "image",
  "log",
  "pollster",
  "rquickjs",

@@ -1,0 +1,90 @@
+//! File yang ditanam di binary: modul JavaScript (dengan nama "three" seperti di browser),
+//! aset, dan op untuk membaca keduanya dari JavaScript.
+use deno_core::{
+    op2, ModuleLoadOptions, ModuleLoadReferrer, ModuleLoadResponse, ModuleLoader, ModuleResolveResponse,
+    ModuleSpecifier, ResolutionKind, StaticModuleLoader,
+};
+use deno_error::JsErrorBox;
+
+macro_rules! tanam_modul {
+    ($($nama:literal),+) => {
+        [$((url($nama)?, include_str!(concat!("../js/", $nama)))),+]
+    };
+}
+
+fn url(nama: &str) -> Result<ModuleSpecifier, String> {
+    ModuleSpecifier::parse(&format!("file:///kilat/{nama}")).map_err(|e| e.to_string())
+}
+
+pub fn utama() -> Result<ModuleSpecifier, String> {
+    url("game.js")
+}
+
+pub struct Modul(StaticModuleLoader);
+
+impl Modul {
+    pub fn new() -> Result<Self, String> {
+        Ok(Self(StaticModuleLoader::new(tanam_modul!(
+            "game.js",
+            "karakter.js",
+            "vendor/three.webgpu.js",
+            "vendor/three.core.js",
+            "vendor/three.tsl.js",
+            "vendor/addons/loaders/GLTFLoader.js",
+            "vendor/addons/utils/BufferGeometryUtils.js",
+            "vendor/addons/utils/SkeletonUtils.js",
+            "vendor/addons/tsl/display/FXAANode.js"
+        ))))
+    }
+}
+
+impl ModuleLoader for Modul {
+    fn resolve(&self, specifier: &str, referrer: &str, kind: ResolutionKind) -> ModuleResolveResponse {
+        // pengganti importmap
+        let specifier = match specifier {
+            "three" | "three/webgpu" => "file:///kilat/vendor/three.webgpu.js".into(),
+            "three/tsl" => "file:///kilat/vendor/three.tsl.js".into(),
+            s => match s.strip_prefix("three/addons/") {
+                Some(sisa) => format!("file:///kilat/vendor/addons/{sisa}"),
+                None => s.into(),
+            },
+        };
+        self.0.resolve(&specifier, referrer, kind)
+    }
+
+    fn load(
+        &self,
+        specifier: &ModuleSpecifier,
+        referrer: Option<&ModuleLoadReferrer>,
+        options: ModuleLoadOptions,
+    ) -> ModuleLoadResponse {
+        self.0.load(specifier, referrer, options)
+    }
+}
+
+#[op2]
+#[buffer]
+fn op_kilat_aset(#[string] nama: String) -> Result<Vec<u8>, JsErrorBox> {
+    match nama.as_str() {
+        "karakter.glb" => Ok(include_bytes!("../aset/karakter.glb").to_vec()),
+        _ => Err(JsErrorBox::generic(format!("aset tidak ada: {nama}"))),
+    }
+}
+
+/// PNG/JPEG menjadi: lebar (u32), tinggi (u32), lalu piksel RGBA
+#[op2]
+#[buffer]
+fn op_kilat_gambar(#[buffer] data: &[u8]) -> Result<Vec<u8>, JsErrorBox> {
+    let gambar = image::load_from_memory(data).map_err(|e| JsErrorBox::generic(e.to_string()))?.to_rgba8();
+    let mut hasil = Vec::with_capacity(8 + gambar.len());
+    hasil.extend_from_slice(&gambar.width().to_le_bytes());
+    hasil.extend_from_slice(&gambar.height().to_le_bytes());
+    hasil.extend_from_slice(&gambar);
+    Ok(hasil)
+}
+
+deno_core::extension!(kilat, ops = [op_kilat_aset, op_kilat_gambar]);
+
+pub fn ekstensi() -> deno_core::Extension {
+    kilat::init()
+}

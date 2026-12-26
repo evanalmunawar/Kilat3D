@@ -3,6 +3,8 @@ mod app_v8;
 mod gfx;
 #[cfg(feature = "v8")]
 mod layar;
+#[cfg(feature = "v8")]
+mod modul;
 #[cfg(not(feature = "v8"))]
 mod script;
 mod teks;

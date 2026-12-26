@@ -8,7 +8,7 @@ use std::{
 };
 use winit::{
     application::ApplicationHandler,
-    event::WindowEvent,
+    event::{ElementState, TouchPhase, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     window::{Window, WindowId},
 };
@@ -37,6 +37,8 @@ struct App {
     last: Instant,
     frames: u32,
     fps: u32,
+    teks_lama: String,
+    tetikus: (f64, f64),
 }
 
 impl App {
@@ -48,7 +50,29 @@ impl App {
             "DIGAMBAR OLEH JAVASCRIPT\nGPU: {}\nUKURAN: {}x{}\nFPS: {}\nBENCH V8: {} ms/frame\n{catatan}",
             layar.gpu, size.width, size.height, self.fps, layar.bench
         );
-        layar.teks(&teks::titik(&text, size.width.max(1), size.height.max(1)))
+        let (w, h) = (size.width.max(1), size.height.max(1));
+        let mut titik = teks::titik(&text, w, h);
+        for (i, label) in layar.tombol()?.split('|').enumerate() {
+            titik.extend(teks::di(&format!("[{}]", label.replace('\n', "]\n[")), w, h, i as f32 / 3.0, 0.86));
+        }
+        self.teks_lama = self.teks_baru()?;
+        match self.layar.as_mut() {
+            Some(layar) => layar.teks(&titik),
+            None => Ok(()),
+        }
+    }
+
+    /// Isi teks dari JavaScript (tanpa bagian yang berubah tiap frame), untuk tahu kapan perlu digambar ulang
+    fn teks_baru(&mut self) -> Result<String, String> {
+        let Some(layar) = self.layar.as_mut() else { return Ok(String::new()) };
+        Ok(layar.catatan()? + &layar.tombol()?)
+    }
+
+    fn ketuk(&mut self, x: f64, y: f64) -> Result<(), String> {
+        let Some(window) = self.window.as_ref() else { return Ok(()) };
+        let size = window.inner_size();
+        let Some(layar) = self.layar.as_mut() else { return Ok(()) };
+        layar.ketuk(x / size.width.max(1) as f64, y / size.height.max(1) as f64)
     }
 
     fn mulai(&mut self) -> Result<(), String> {
@@ -124,6 +148,12 @@ impl ApplicationHandler for App {
                     self.info()
                 })
             }
+            WindowEvent::Touch(t) if t.phase == TouchPhase::Started => aman(|| self.ketuk(t.location.x, t.location.y)),
+            WindowEvent::CursorMoved { position, .. } => return self.tetikus = (position.x, position.y),
+            WindowEvent::MouseInput { state: ElementState::Pressed, .. } => {
+                let (x, y) = self.tetikus;
+                aman(|| self.ketuk(x, y))
+            }
             WindowEvent::RedrawRequested => {
                 // layar error cukup digambar sekali, tidak perlu menguras baterai
                 if let Some(gfx) = self.gfx.as_mut() {
@@ -140,6 +170,8 @@ impl ApplicationHandler for App {
                         self.frames = 0;
                         self.last = Instant::now();
                         log::info!("FPS: {}", self.fps);
+                        self.info()?;
+                    } else if self.teks_baru()? != self.teks_lama {
                         self.info()?;
                     }
                     window.request_redraw();
@@ -167,6 +199,6 @@ pub fn run(event_loop: EventLoop<()>) {
     }));
     event_loop.set_control_flow(ControlFlow::Wait);
     let now = Instant::now();
-    let mut app = App { layar: None, gagal: None, gfx: None, window: None, start: now, last: now, frames: 0, fps: 0 };
+    let mut app = App { layar: None, gagal: None, gfx: None, window: None, start: now, last: now, frames: 0, fps: 0, teks_lama: String::new(), tetikus: (0.0, 0.0) };
     event_loop.run_app(&mut app).expect("event loop");
 }

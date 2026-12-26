@@ -1,7 +1,8 @@
 //! Menyambungkan surface jendela ke JavaScript. Surface dibuat di instance wgpu-core milik
 //! deno_webgpu, lalu diberikan ke JavaScript sebagai GPUCanvasContext.
+use crate::modul::{self, Modul};
 use crate::webgpu::{eval, runtime};
-use deno_core::{v8, JsRuntime, ModuleSpecifier, PollEventLoopOptions, StaticModuleLoader};
+use deno_core::{v8, JsRuntime, PollEventLoopOptions};
 use deno_webgpu::canvas::{self, ContextData, Descriptor, GPUCanvasContext, SurfaceData};
 use std::{cell::RefCell, rc::Rc, task::Poll};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
@@ -28,7 +29,7 @@ impl Layar {
     pub fn new() -> Result<Self, String> {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| e.to_string())?;
         let guard = rt.enter();
-        let mut js = runtime(Some(Rc::new(modul()?)));
+        let mut js = runtime(Some(Rc::new(Modul::new()?)), vec![modul::ekstensi()]);
         let main = include_str!("../js/main.js");
         js.execute_script("main.js", main.to_string()).map_err(|e| e.to_string())?;
         let bench = eval(&mut js, "bench().toFixed(2)")?;
@@ -155,11 +156,25 @@ impl Layar {
             }))
             .map_err(|e| e.to_string())?;
         cek(&mut self.js)?;
+        if eval(&mut self.js, "{ const p = kilat.pungut; kilat.pungut = false; String(p) }")? == "true" {
+            self.js.v8_isolate().low_memory_notification();
+        }
         if skala != self.skala {
             self.skala = skala;
             self.atur(self.ukuran.0, self.ukuran.1)?;
         }
         Ok(())
+    }
+
+    pub fn ketuk(&mut self, x: f64, y: f64) -> Result<(), String> {
+        let _guard = self.rt.enter();
+        eval(&mut self.js, format!("kilat.ketuk({x}, {y}); ''")).map(drop)
+    }
+
+    /// Label tombol dari JavaScript, dipisah karakter '|'
+    pub fn tombol(&mut self) -> Result<String, String> {
+        let _guard = self.rt.enter();
+        eval(&mut self.js, "kilat.tombol.join('|')")
     }
 
     /// Teks tambahan dari JavaScript untuk ditampilkan di layar
@@ -210,24 +225,11 @@ impl Layar {
 
 /// game.js dan three.js ditanam di binary, dimuat sebagai ES module
 async fn muat_game(js: &mut JsRuntime) -> Result<(), String> {
-    let utama = url("game.js")?;
+    let utama = modul::utama()?;
     let id = js.load_main_es_module(&utama).await.map_err(|e| e.to_string())?;
     let hasil = js.mod_evaluate(id);
     js.run_event_loop(PollEventLoopOptions::default()).await.map_err(|e| e.to_string())?;
     hasil.await.map_err(|e| e.to_string())
-}
-
-fn url(nama: &str) -> Result<ModuleSpecifier, String> {
-    ModuleSpecifier::parse(&format!("file:///kilat/{nama}")).map_err(|e| e.to_string())
-}
-
-pub fn modul() -> Result<StaticModuleLoader, String> {
-    Ok(StaticModuleLoader::new([
-        (url("game.js")?, include_str!("../js/game.js")),
-        (url("vendor/three.webgpu.js")?, include_str!("../js/vendor/three.webgpu.js")),
-        (url("vendor/three.core.js")?, include_str!("../js/vendor/three.core.js")),
-        (url("vendor/three.tsl.js")?, include_str!("../js/vendor/three.tsl.js")),
-    ]))
 }
 
 /// Error yang dicatat JavaScript (termasuk error WebGPU yang tidak tertangkap)
