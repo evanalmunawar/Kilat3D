@@ -1,11 +1,13 @@
-// Adu karakter: rakitan three.js (karakter.js) vs file .glb dari karakter yang sama.
-// Tombol di bawah layar: ganti model, anti-aliasing, dan resolusi.
+// Uji banyak karakter. Modelnya ditulis dengan three.js (karakter.js), lalu diubah menjadi .glb
+// saat build (tools/ekspor), jadi HP tinggal memuatnya.
+// Tombol di bawah layar: detail model, jumlah karakter, dan anti-aliasing.
 import * as THREE from "three";
 import { pass, renderOutput, rtt } from "three/tsl";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { buatKarakter } from "./karakter.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 
+const SKALA = 0.67; // resolusi render dibanding layar
 // ---------- renderer: tiap mode AA punya renderer sendiri (berbagi bikin warnanya salah) ----------
 const [msaa, polos, untukFxaa] = await Promise.all([true, false, false].map(async (antialias) => {
   const r = new THREE.WebGPURenderer({
@@ -37,19 +39,6 @@ const adegan = pass(scene, camera, { type: THREE.UnsignedByteType });
 pipa.outputNode = fxaa(rtt(renderOutput(adegan, THREE.NoToneMapping, THREE.SRGBColorSpace), null, null, { type: THREE.UnsignedByteType }));
 
 // ---------- model ----------
-function pasang({ model, clip }) {
-  let segitiga = 0, mesh = 0;
-  model.traverseVisible((o) => {
-    if (!o.isMesh) return;
-    mesh++;
-    segitiga += (o.geometry.index ?? o.geometry.attributes.position).count / 3;
-  });
-  const mixer = new THREE.AnimationMixer(model);
-  mixer.clipAction(clip).play();
-  scene.add(model);
-  return { model, mixer, segitiga, mesh };
-}
-
 // Tanpa browser tidak ada createImageBitmap, jadi tekstur GLB didekode oleh Rust
 const loader = new GLTFLoader();
 loader.register((parser) => ({
@@ -69,40 +58,57 @@ loader.register((parser) => ({
   },
 }));
 
-let awalMuat = Date.now();
-const file = await loader.parseAsync(Deno.core.ops.op_kilat_aset("karakter.glb").buffer, "");
-const model = { GLB: pasang({ model: file.scene, clip: file.animations[0] }) };
-const lama = { GLB: Date.now() - awalMuat };
-
-// Versi rakitan baru dibangun saat pertama dipilih, karena butuh beberapa detik.
-// Canvas 2D tidak ada di sini, jadi gambar wajahnya dipinjam dari tekstur GLB.
-function rakit() {
-  const kosong = new Proxy(function () {}, { get: () => kosong, apply: () => kosong, set: () => true });
+async function muat(nama) {
   const mulai = Date.now();
-  const hasil = buatKarakter({ createElement: () => ({ getContext: () => kosong }) });
-  hasil.model.traverse((o) => {
-    if (!o.material?.map) return;
-    const peta = model.GLB.model.getObjectByName(o.name)?.material.map;
-    o.material.map = peta;
-    if (o.material.emissiveMap) o.material.emissiveMap = peta;
+  const file = await loader.parseAsync(Deno.core.ops.op_kilat_aset(nama).buffer, "");
+  let segitiga = 0;
+  file.scene.traverseVisible((o) => {
+    if (o.isMesh) segitiga += (o.geometry.index ?? o.geometry.attributes.position).count / 3;
   });
-  lama["THREE.JS"] = Date.now() - mulai;
-  return pasang(hasil);
+  return { asli: file.scene, clip: file.animations[0], segitiga, lama: Date.now() - mulai };
+}
+const model = { RINGAN: await muat("karakter-ringan.glb"), PENUH: await muat("karakter.glb") };
+
+// ---------- barisan karakter ----------
+const JUMLAH = [1, 3, 5, 10];
+const pilihan = { model: "RINGAN", jumlah: 1, aa: "MSAA" };
+let barisan = [], kolom = 1, baris = 1;
+
+function susun() {
+  for (const k of barisan) scene.remove(k.badan);
+  kolom = Math.min(pilihan.jumlah, pilihan.jumlah > 5 ? 4 : 3);
+  baris = Math.ceil(pilihan.jumlah / kolom);
+  const { asli, clip } = model[pilihan.model];
+  barisan = Array.from({ length: pilihan.jumlah }, (_, i) => {
+    const badan = clone(asli); // geometri dan material dipakai bersama, tulangnya disalin
+    const b = Math.floor(i / kolom);
+    const diBaris = Math.min(kolom, pilihan.jumlah - b * kolom);
+    badan.position.set((i % kolom - (diBaris - 1) / 2) * 0.55, 0, -b * 0.8);
+    const mixer = new THREE.AnimationMixer(badan);
+    mixer.clipAction(clip).play();
+    mixer.update(i * 0.9); // supaya geraknya tidak serempak
+    scene.add(badan);
+    return { badan, mixer };
+  });
+  lantai.visible = pilihan.jumlah === 1;
+  aturKamera();
+}
+
+function aturKamera() {
+  // cukup jauh supaya barisan terlebar masih masuk layar potret
+  const setengah = ((kolom - 1) * 0.55 + 0.7) / 2;
+  const jarak = Math.max(3.8, setengah / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
+  camera.position.set(0, 1.05 + (baris - 1) * 0.55, jarak);
+  camera.lookAt(0, 0.8, -(baris - 1) * 0.4);
 }
 
 // ---------- tombol ----------
-const pilihan = { model: "GLB", aa: "MSAA", res: 0.67 };
-let bangun = 0; // hitung mundur, supaya tulisan "MEMBANGUN" sempat tampil dulu
 kilat.ketuk = (x, y) => {
-  if (y < 0.8 || bangun) return;
-  if (x < 1 / 3) {
-    pilihan.model = pilihan.model === "GLB" ? "THREE.JS" : "GLB";
-    if (!model[pilihan.model]) bangun = 75;
-  } else if (x < 2 / 3) {
-    pilihan.aa = { MSAA: "FXAA", FXAA: "MATI", MATI: "MSAA" }[pilihan.aa];
-  } else {
-    pilihan.res = pilihan.res === 1 ? 0.67 : 1;
-  }
+  if (y < 0.8) return;
+  if (x < 1 / 3) pilihan.model = pilihan.model === "RINGAN" ? "PENUH" : "RINGAN";
+  else if (x < 2 / 3) pilihan.jumlah = JUMLAH[(JUMLAH.indexOf(pilihan.jumlah) + 1) % JUMLAH.length];
+  else return void (pilihan.aa = { FXAA: "MSAA", MSAA: "MATI", MATI: "FXAA" }[pilihan.aa]);
+  susun();
 };
 
 let lalu = 0, lebar = 0, tinggi = 0;
@@ -110,12 +116,8 @@ function gambar(ms) {
   requestAnimationFrame(gambar);
   const dt = Math.min((ms - lalu) / 1000, 0.1);
   lalu = ms;
-  kilat.skala = pilihan.res;
-  kilat.tombol = [`MODEL\n${pilihan.model}`, `AA\n${pilihan.aa}`, `RES\n${Math.round(pilihan.res * 100)}%`];
-  if (bangun && --bangun === 0) {
-    model[pilihan.model] = rakit();
-    kilat.pungut = true; // perakitan menyisakan banyak sampah memori
-  }
+  kilat.skala = SKALA;
+  kilat.tombol = [`MODEL\n${pilihan.model}`, `JUMLAH\n${pilihan.jumlah}`, `AA\n${pilihan.aa}`];
 
   if (kilat.lebar !== lebar || kilat.tinggi !== tinggi) {
     ({ lebar, tinggi } = kilat);
@@ -125,19 +127,18 @@ function gambar(ms) {
     camera.aspect = lebar / tinggi;
     camera.fov = camera.aspect < 0.6 ? 36 : 28;
     camera.updateProjectionMatrix();
+    aturKamera();
   }
-  for (const [nama, m] of Object.entries(model)) {
-    m.model.visible = nama === pilihan.model && !bangun;
-    if (!m.model.visible) continue;
-    m.mixer.update(dt);
-    m.model.rotation.y = Math.sin(ms / 4000) * 1.2;
-  }
+  barisan.forEach(({ badan, mixer }) => {
+    mixer.update(dt);
+    badan.rotation.y = Math.sin(ms / 4000) * 1.2;
+  });
 
   if (pilihan.aa === "FXAA") pipa.render();
   else (pilihan.aa === "MSAA" ? msaa : polos).render(scene, camera);
 
-  kilat.catatan = bangun
-    ? "MEMBANGUN MODEL, TUNGGU..."
-    : `RENDER: ${lebar}x${tinggi}\nSEGITIGA: ${model[pilihan.model].segitiga}\nMESH: ${model[pilihan.model].mesh}\nSIAP DALAM: ${lama[pilihan.model]} ms`;
+  const m = model[pilihan.model];
+  kilat.catatan = `RENDER: ${lebar}x${tinggi}\nSEGITIGA: ${m.segitiga * pilihan.jumlah}\nDIMUAT DALAM: ${m.lama} ms`;
 }
+susun();
 requestAnimationFrame(gambar);

@@ -26,7 +26,6 @@ impl Modul {
     pub fn new() -> Result<Self, String> {
         Ok(Self(StaticModuleLoader::new(tanam_modul!(
             "game.js",
-            "karakter.js",
             "vendor/three.webgpu.js",
             "vendor/three.core.js",
             "vendor/three.tsl.js",
@@ -67,6 +66,7 @@ impl ModuleLoader for Modul {
 fn op_kilat_aset(#[string] nama: String) -> Result<Vec<u8>, JsErrorBox> {
     match nama.as_str() {
         "karakter.glb" => Ok(include_bytes!("../aset/karakter.glb").to_vec()),
+        "karakter-ringan.glb" => Ok(include_bytes!("../aset/karakter-ringan.glb").to_vec()),
         _ => Err(JsErrorBox::generic(format!("aset tidak ada: {nama}"))),
     }
 }

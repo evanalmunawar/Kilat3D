@@ -1,0 +1,11 @@
+{
+  "name": "kilat3d-ekspor",
+  "private": true,
+  "type": "module",
+  "scripts": { "ekspor": "node ekspor.mjs" },
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "meshoptimizer": "1.3.0",
+    "three": "0.187.0"
+  }
+}

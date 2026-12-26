@@ -1,4 +1,5 @@
 // Karakter anime, diambil dari base-model-anime_v12.html. Dibangun dari kode, tanpa file model.
+// Tidak dijalankan di HP: tools/ekspor mengubahnya menjadi aset/*.glb saat build.
 // document dikirim dari luar karena wajahnya digambar di canvas 2D.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";

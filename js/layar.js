@@ -82,7 +82,13 @@ globalThis.cancelAnimationFrame = (id) => { antrean = antrean.filter((x) => x[0]
     kilat.tinggi = tinggi;
     const sekarang = antrean;
     antrean = [];
-    for (const [, f] of sekarang) f(ms);
+    // Tiap callback dijalankan walau yang lain gagal. Kalau tidak, satu error sesaat (surface
+    // kedaluwarsa) memutus rantai requestAnimationFrame milik three.js untuk selamanya.
+    let gagal = null;
+    for (const [, f] of sekarang) {
+      try { f(ms); } catch (e) { gagal ??= e; }
+    }
+    if (gagal) throw gagal;
 
     if (!teks) return kilat.skala;
     const enc = device.createCommandEncoder();
