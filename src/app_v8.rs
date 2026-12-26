@@ -43,8 +43,9 @@ impl App {
     fn info(&mut self) -> Result<(), String> {
         let (Some(layar), Some(window)) = (self.layar.as_mut(), self.window.as_ref()) else { return Ok(()) };
         let size = window.inner_size();
+        let catatan = layar.catatan()?;
         let text = format!(
-            "DIGAMBAR OLEH JAVASCRIPT\nGPU: {}\nUKURAN: {}x{}\nFPS: {}\nBENCH V8: {} ms/frame",
+            "DIGAMBAR OLEH JAVASCRIPT\nGPU: {}\nUKURAN: {}x{}\nFPS: {}\nBENCH V8: {} ms/frame\n{catatan}",
             layar.gpu, size.width, size.height, self.fps, layar.bench
         );
         layar.teks(&teks::titik(&text, size.width.max(1), size.height.max(1)))

@@ -19,6 +19,9 @@ pub struct Layar {
     rt: tokio::runtime::Runtime,
     pub gpu: String,
     pub bench: String,
+    /// ukuran jendela; ukuran surface = ukuran jendela x skala
+    ukuran: (u32, u32),
+    skala: f32,
 }
 
 impl Layar {
@@ -38,7 +41,7 @@ impl Layar {
         cek(&mut js)?;
         let gpu = eval(&mut js, "kilat.gpu")?;
         drop(guard);
-        Ok(Self { sambungan: None, js, rt, gpu, bench })
+        Ok(Self { sambungan: None, js, rt, gpu, bench, ukuran: (1, 1), skala: 1.0 })
     }
 
     /// Buat surface untuk jendela ini dan berikan ke JavaScript.
@@ -83,6 +86,9 @@ impl Layar {
         if width == 0 || height == 0 {
             return Ok(());
         }
+        self.ukuran = (width, height);
+        let width = ((width as f32 * self.skala) as u32).max(1);
+        let height = ((height as f32 * self.skala) as u32).max(1);
         let _guard = self.rt.enter();
         {
             let mut surface = s.surface.borrow_mut();
@@ -128,17 +134,18 @@ impl Layar {
             (surface.width, surface.height)
         };
         let _guard = self.rt.enter();
-        let hasil = eval(&mut self.js, format!("kilat.frame({}, {width}, {height}); ''", t * 1000.0));
+        let hasil = eval(&mut self.js, format!("kilat.frame({}, {width}, {height})", t * 1000.0));
         // tekstur layar harus selalu ditampilkan atau dibuang, juga saat frame gagal,
         // karena wgpu panik kalau surface dihancurkan selagi teksturnya masih dipegang
         self.selesaikan(hasil.is_ok())?;
         if let Err(e) = hasil {
             // surface kedaluwarsa (rotasi, ganti ukuran): konfigurasi ulang, coba lagi frame berikutnya
             if e.contains("Invalid Surface Status") {
-                return self.atur(width, height);
+                return self.atur(self.ukuran.0, self.ukuran.1);
             }
             return Err(e);
         }
+        let skala = hasil.ok().and_then(|s| s.parse::<f32>().ok()).unwrap_or(1.0).clamp(0.25, 1.0);
         // satu putaran event loop, supaya promise dan event error dari WebGPU ikut diproses
         let js = &mut self.js;
         self.rt
@@ -147,7 +154,18 @@ impl Layar {
                 Poll::Pending => Poll::Ready(Ok(())),
             }))
             .map_err(|e| e.to_string())?;
-        cek(&mut self.js)
+        cek(&mut self.js)?;
+        if skala != self.skala {
+            self.skala = skala;
+            self.atur(self.ukuran.0, self.ukuran.1)?;
+        }
+        Ok(())
+    }
+
+    /// Teks tambahan dari JavaScript untuk ditampilkan di layar
+    pub fn catatan(&mut self) -> Result<String, String> {
+        let _guard = self.rt.enter();
+        eval(&mut self.js, "kilat.catatan")
     }
 
     /// Tampilkan (atau buang) tekstur layar frame ini, kalau ada
