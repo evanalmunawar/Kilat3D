@@ -29,7 +29,7 @@ export function gabung(model, clips = []) {
     if ((m.isSkinnedMesh && m.skeleton.bones[0] !== tulang[0]) || (mat.map && !bertekstur)) continue;
     if (bertekstur && uv.array.some((v) => v < -0.001 || v > 1.001)) continue; // tekstur berulang
     const morph = m.geometry.morphAttributes.position?.length ?? 0;
-    const kunci = [bertekstur, mat.transparent, morph, morph ? String(trek(m)?.values) : ""].join("|");
+    const kunci = [bertekstur, mat.transparent, mat.side, morph, morph ? String(trek(m)?.values) : ""].join("|");
     (kelompok.get(kunci) ?? kelompok.set(kunci, []).get(kunci)).push({ m, nomorTulang });
   }
 
@@ -44,7 +44,7 @@ export function gabung(model, clips = []) {
 
     const contoh = isi[0].m.material;
     const bahan = new THREE.MeshStandardNodeMaterial({
-      vertexColors: true, map: atlas?.tekstur ?? null, side: THREE.DoubleSide,
+      vertexColors: true, map: atlas?.tekstur ?? null, side: contoh.side,
       transparent: contoh.transparent, depthWrite: contoh.depthWrite, alphaTest: contoh.alphaTest,
     });
     const kilap = attribute("kilap", "vec2");
