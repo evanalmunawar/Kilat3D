@@ -26,6 +26,7 @@ impl Modul {
     pub fn new() -> Result<Self, String> {
         Ok(Self(StaticModuleLoader::new(tanam_modul!(
             "game.js",
+            "gabung.js",
             "vendor/three.webgpu.js",
             "vendor/three.core.js",
             "vendor/three.tsl.js",
@@ -83,7 +84,14 @@ fn op_kilat_gambar(#[buffer] data: &[u8]) -> Result<Vec<u8>, JsErrorBox> {
     Ok(hasil)
 }
 
-deno_core::extension!(kilat, ops = [op_kilat_aset, op_kilat_gambar]);
+/// Jam milidetik beresolusi tinggi untuk mengukur waktu kerja CPU
+#[op2(fast)]
+fn op_kilat_waktu() -> f64 {
+    static AWAL: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    AWAL.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+deno_core::extension!(kilat, ops = [op_kilat_aset, op_kilat_gambar, op_kilat_waktu]);
 
 pub fn ekstensi() -> deno_core::Extension {
     kilat::init()
