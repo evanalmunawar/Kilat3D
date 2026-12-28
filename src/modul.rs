@@ -12,7 +12,7 @@ macro_rules! tanam_modul {
     };
 }
 
-fn url(nama: &str) -> Result<ModuleSpecifier, String> {
+pub fn url(nama: &str) -> Result<ModuleSpecifier, String> {
     ModuleSpecifier::parse(&format!("file:///kilat/{nama}")).map_err(|e| e.to_string())
 }
 
@@ -24,7 +24,12 @@ pub struct Modul(StaticModuleLoader);
 
 impl Modul {
     pub fn new() -> Result<Self, String> {
-        Ok(Self(StaticModuleLoader::new(tanam_modul!(
+        Self::dengan_model("export default null;".into())
+    }
+
+    /// `model` dipasang sebagai ./model.js (dipakai perintah render)
+    pub fn dengan_model(model: String) -> Result<Self, String> {
+        let tanam = tanam_modul!(
             "game.js",
             "gabung.js",
             "vendor/three.webgpu.js",
@@ -33,8 +38,13 @@ impl Modul {
             "vendor/addons/loaders/GLTFLoader.js",
             "vendor/addons/utils/BufferGeometryUtils.js",
             "vendor/addons/utils/SkeletonUtils.js",
-            "vendor/addons/tsl/display/FXAANode.js"
-        ))))
+            "vendor/addons/tsl/display/FXAANode.js",
+            "bentuk.js",
+            "render.js"
+        );
+        let model = (url("model.js")?, deno_core::FastString::from(model));
+        let semua = tanam.into_iter().map(|(u, k)| (u, deno_core::FastString::from_static(k))).chain([model]);
+        Ok(Self(StaticModuleLoader::new(semua)))
     }
 }
 
@@ -111,7 +121,27 @@ fn op_kilat_simpan(#[string] isi: String) -> Result<String, JsErrorBox> {
     Ok(jalur.display().to_string())
 }
 
-deno_core::extension!(kilat, ops = [op_kilat_aset, op_kilat_gambar, op_kilat_waktu, op_kilat_simpan]);
+#[cfg(not(target_os = "android"))]
+#[op2(fast)]
+fn op_kilat_png(
+    #[string] jalur: &str,
+    #[buffer] piksel: &[u8],
+    lebar: u32,
+    tinggi: u32,
+    #[string] label: &str,
+) -> Result<(), JsErrorBox> {
+    let label: Vec<(u32, u32, String)> =
+        deno_core::serde_json::from_str(label).map_err(|e| JsErrorBox::generic(e.to_string()))?;
+    crate::render::tulis_png(jalur, piksel.to_vec(), lebar, tinggi, &label).map_err(JsErrorBox::generic)
+}
+
+#[cfg(target_os = "android")]
+#[op2(fast)]
+fn op_kilat_png(#[string] _j: &str, #[buffer] _p: &[u8], _l: u32, _t: u32, #[string] _b: &str) -> Result<(), JsErrorBox> {
+    Err(JsErrorBox::generic("render ke PNG hanya di PC"))
+}
+
+deno_core::extension!(kilat, ops = [op_kilat_png, op_kilat_aset, op_kilat_gambar, op_kilat_waktu, op_kilat_simpan]);
 
 pub fn ekstensi() -> deno_core::Extension {
     kilat::init()

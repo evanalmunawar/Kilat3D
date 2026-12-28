@@ -5,6 +5,10 @@ mod gfx;
 mod layar;
 #[cfg(feature = "v8")]
 mod modul;
+#[cfg(all(feature = "v8", not(target_os = "android")))]
+mod render;
+#[cfg(all(feature = "v8", not(target_os = "android")))]
+pub use render::jalankan as render;
 #[cfg(not(feature = "v8"))]
 mod script;
 mod teks;

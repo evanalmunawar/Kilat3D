@@ -33,3 +33,23 @@ pub fn di(text: &str, width: u32, height: u32, x0: f32, y0: f32) -> Vec<f32> {
     }
     verts
 }
+
+/// Piksel yang menyala untuk teks ini (font 8x8 diperbesar `besar` kali), untuk ditulis ke gambar
+pub fn piksel(text: &str, besar: u32) -> Vec<(u32, u32)> {
+    let mut hasil = Vec::new();
+    for (row, line) in text.lines().enumerate() {
+        for (col, c) in line.chars().enumerate() {
+            let glyph = BASIC_FONTS.get(c).unwrap_or([0; 8]);
+            for (gy, bits) in glyph.iter().enumerate() {
+                for gx in 0..8 {
+                    if bits & (1 << gx) != 0 {
+                        let x = (col * 8 + gx) as u32 * besar;
+                        let y = (row * 11 + gy) as u32 * besar;
+                        hasil.extend((0..besar * besar).map(|i| (x + i % besar, y + i / besar)));
+                    }
+                }
+            }
+        }
+    }
+    hasil
+}
