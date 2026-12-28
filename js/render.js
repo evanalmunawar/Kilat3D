@@ -10,12 +10,14 @@ const mulai = Date.now();
 const file = await import("./model.js");
 if (!file.default) throw new Error("model.js harus punya `export default` berisi bentuk");
 const model = new THREE.Group();
+let halus = 0;
 const daftar = [file.default].flat();
 const besar = (s) => Math.max(...s.max.map((v, i) => v - s.min[i]));
 const terbesar = Math.max(...daftar.filter((s) => !s.isObject3D).map(besar), 0);
 for (const isi of daftar) {
   // tiap bentuk dapat voxel sesuai ukurannya, tapi yang kecil tidak dibuat berlebihan
-  const detail = P.detail ?? (isi.isObject3D ? 0 : Math.max(besar(isi) / 150, terbesar / 300));
+  const detail = P.detail ?? (isi.isObject3D ? 0 : Math.max(besar(isi) / 110, terbesar / 220));
+  halus = Math.max(halus, detail);
   model.add(isi.isObject3D ? isi : bentuk.jadikanMesh(isi, { detail }));
 }
 const lama = Date.now() - mulai;
@@ -49,7 +51,8 @@ const sudut = P.dari ? [{ dari: P.dari, lihat: P.lihat ?? pusat.toArray().map(bu
 
 const S = P.ukuran;
 const canvas = { width: S, height: S, style: {}, getContext: () => kilat.context, setAttribute() {}, addEventListener() {} };
-const renderer = new THREE.WebGPURenderer({ canvas, context: kilat.context, device: kilat.device, antialias: true });
+const renderer = new THREE.WebGPURenderer({ canvas, context: kilat.context, device: kilat.device, antialias: true,
+  outputBufferType: THREE.UnsignedByteType });
 await renderer.init();
 const target = new THREE.RenderTarget(S, S, { colorSpace: THREE.SRGBColorSpace, samples: 4 });
 renderer.setRenderTarget(target);
@@ -76,11 +79,22 @@ model.traverse((o) => {
   segitiga += (o.geometry.index ?? o.geometry.attributes.position).count / 3;
 });
 const tiga = (v) => v.toArray().map(bulatkan).join(", ");
+
+// pemeriksaan yang pasti, supaya tidak hanya mengandalkan penglihatan
+model.updateMatrixWorld(true);
+const meshes = [];
+model.traverse((o) => o.isMesh && meshes.push(o));
+const kelompok = bentuk.periksa(meshes, Math.max(halus * 2, radius / 200))
+  .sort((a, b) => b.getSize(new THREE.Vector3()).lengthSq() - a.getSize(new THREE.Vector3()).lengthSq());
+const temuan = kelompok.slice(1, 9).map((k) =>
+  `  TERPISAH: bagian berukuran ${tiga(k.getSize(new THREE.Vector3()))} di ${tiga(k.getCenter(new THREE.Vector3()))} tidak menempel ke bagian terbesar`);
 kilat.laporan = [
   `ukuran (m): ${tiga(ukuran)}`,
   `batas bawah: ${tiga(kotak.min)}`,
   `batas atas: ${tiga(kotak.max)}`,
   `mesh: ${mesh}, segitiga: ${segitiga}`,
   `dirakit: ${lama} ms`,
+  temuan.length ? `periksa: ${kelompok.length} kelompok yang tidak saling menempel` : "periksa: semua bagian menempel",
+  ...temuan,
   `gambar: ${P.keluar} (${sudut.length} sudut)`,
 ].join("\n");

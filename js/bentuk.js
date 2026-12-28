@@ -34,6 +34,133 @@ export function kotak(pusat, ukuran, { bulat = 0, warna } = {}) {
   }, warna, pusat.map((v, i) => v - ukuran[i] / 2), pusat.map((v, i) => v + ukuran[i] / 2));
 }
 
+/** Tabung berujung rata dari titik a ke b; bulat = tumpulkan tepinya */
+export function silinder(a, b, r, { bulat = 0, warna } = {}) {
+  const [ax, ay, az] = a, dx = b[0] - ax, dy = b[1] - ay, dz = b[2] - az;
+  const panjang = Math.hypot(dx, dy, dz) || 1e-9, ux = dx / panjang, uy = dy / panjang, uz = dz / panjang;
+  return dasar((x, y, z) => {
+    const t = (x - ax) * ux + (y - ay) * uy + (z - az) * uz;
+    const samping = Math.hypot(x - ax - ux * t, y - ay - uy * t, z - az - uz * t) - r + bulat;
+    const ujung = Math.abs(t - panjang / 2) - panjang / 2 + bulat;
+    return Math.hypot(Math.max(samping, 0), Math.max(ujung, 0)) + Math.min(Math.max(samping, ujung), 0) - bulat;
+  }, warna,
+  // kotak pembatas pas: lebar lingkaran ujung tergantung arah sumbu
+  a.map((v, i) => Math.min(v, b[i]) - r * Math.sqrt(Math.max(0, 1 - [ux, uy, uz][i] ** 2))),
+  a.map((v, i) => Math.max(v, b[i]) + r * Math.sqrt(Math.max(0, 1 - [ux, uy, uz][i] ** 2))));
+}
+
+/** Cincin: r = jari-jari lingkaran, tebal = jari-jari batangnya, sumbu = arah lubang */
+export function torus(pusat, r, tebal, { sumbu = "y", warna } = {}) {
+  const s = "xyz".indexOf(sumbu);
+  if (s < 0) throw new Error(`torus: sumbu harus "x", "y", atau "z"`);
+  const [u, v] = [(s + 1) % 3, (s + 2) % 3];
+  return dasar((x, y, z) => {
+    const p = [x - pusat[0], y - pusat[1], z - pusat[2]];
+    return Math.hypot(Math.hypot(p[u], p[v]) - r, p[s]) - tebal;
+  }, warna,
+  pusat.map((c, i) => c - (i === s ? tebal : r + tebal)), pusat.map((c, i) => c + (i === s ? tebal : r + tebal)));
+}
+
+// ---------- memindahkan, memutar, menggandakan ----------
+export function geser(s, [dx, dy, dz]) {
+  const d = [dx, dy, dz];
+  return bentuk((x, y, z) => s.jarak(x - dx, y - dy, z - dz), (x, y, z) => s.warna(x - dx, y - dy, z - dz),
+    s.min.map((v, i) => v + d[i]), s.max.map((v, i) => v + d[i]));
+}
+
+/** Putar dalam derajat terhadap sumbu x, y, z. Porosnya titik tengah bentuk kalau tidak disebut. */
+export function putar(s, derajat, poros = s.min.map((v, i) => (v + s.max[i]) / 2)) {
+  const euler = new THREE.Euler(...derajat.map(THREE.MathUtils.degToRad));
+  const m = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(euler)).elements;
+  const [px, py, pz] = poros;
+  // balikan rotasi = transposnya
+  const asal = (x, y, z) => {
+    const a = x - px, b = y - py, c = z - pz;
+    return [px + m[0] * a + m[1] * b + m[2] * c, py + m[3] * a + m[4] * b + m[5] * c, pz + m[6] * a + m[7] * b + m[8] * c];
+  };
+  const kotakBaru = new THREE.Box3();
+  for (let i = 0; i < 8; i++) {
+    const v = new THREE.Vector3(...[0, 1, 2].map((k) => ((i >> k) & 1 ? s.max[k] : s.min[k]) - poros[k]));
+    kotakBaru.expandByPoint(v.applyEuler(euler).add(new THREE.Vector3(...poros)));
+  }
+  return bentuk((x, y, z) => s.jarak(...asal(x, y, z)), (x, y, z) => s.warna(...asal(x, y, z)),
+    kotakBaru.min.toArray(), kotakBaru.max.toArray());
+}
+
+/** Bentuk plus bayangannya di seberang bidang (sumbu "x" = kiri-kanan) */
+export function cermin(s, sumbu = "x") {
+  const n = "xyz".indexOf(sumbu);
+  if (n < 0) throw new Error(`cermin: sumbu harus "x", "y", atau "z"`);
+  const balik = (p) => p.map((v, i) => (i === n ? -v : v));
+  const lawan = bentuk((x, y, z) => s.jarak(...balik([x, y, z])), (x, y, z) => s.warna(...balik([x, y, z])),
+    s.min.map((v, i) => (i === n ? -s.max[i] : v)), s.max.map((v, i) => (i === n ? -s.min[i] : v)));
+  return gabung(s, lawan);
+}
+
+/** `jumlah` salinan, masing-masing bergeser `langkah` dari sebelumnya */
+export const ulang = (s, jumlah, langkah) =>
+  gabung(...Array.from({ length: jumlah }, (_, i) => geser(s, langkah.map((v) => v * i))));
+
+// ---------- menyambung tanpa menghitung posisi ----------
+const SISI = { kanan: [0, 1], kiri: [0, -1], atas: [1, 1], bawah: [1, -1], depan: [2, 1], belakang: [2, -1] };
+const sisiDari = (nama) => {
+  if (!SISI[nama]) throw new Error(`sisi "${nama}" tidak ada; pilih ${Object.keys(SISI).join(", ")}`);
+  return SISI[nama];
+};
+
+/** Koordinat titik tengah salah satu sisi kotak pembatas sebuah bentuk */
+export function titik(s, sisi, geserkan = [0, 0, 0]) {
+  const [n, arah] = sisiDari(sisi);
+  return s.min.map((v, i) => (i === n ? (arah > 0 ? s.max[i] : v) : (v + s.max[i]) / 2) + geserkan[i]);
+}
+
+// titik-titik di permukaan sebuah bentuk, untuk mencari tempat ia mulai bersentuhan
+function permukaan(s, n = 28) {
+  const h = s.max.map((v, i) => (v - s.min[i]) / n), titikTitik = [], e = 1e-4;
+  for (let i = 0; i <= n; i++)
+    for (let j = 0; j <= n; j++)
+      for (let k = 0; k <= n; k++) {
+        const p = [i, j, k].map((v, a) => s.min[a] + v * h[a]);
+        const d = s.jarak(...p);
+        if (Math.abs(d) > Math.max(...h)) continue;
+        const g = [0, 1, 2].map((a) => s.jarak(...p.map((v, b) => (a === b ? v + e : v))) - d);
+        const panjang = Math.hypot(...g) || 1;
+        titikTitik.push(p.map((v, a) => v - (g[a] / panjang) * d));
+      }
+  return titikTitik;
+}
+
+/**
+ * Pindahkan `benda` sampai menempel pada `sisi` milik `ke`, mengikuti permukaannya (lengkung juga bisa).
+ * Di dua sumbu lain benda diletakkan di tengah `ke`, lalu digeser `geser`. masuk = seberapa dalam tertanam.
+ */
+export function tempel(benda, sisi, ke, { geser: tambah = [0, 0, 0], masuk = 0.004 } = {}) {
+  const [n, arah] = sisiDari(sisi);
+  // mulai tepat di luar kotak pembatas `ke`, lalu maju sampai bersentuhan
+  const awal = [0, 1, 2].map((i) => {
+    if (i !== n) return (ke.min[i] + ke.max[i] - benda.min[i] - benda.max[i]) / 2 + tambah[i];
+    return arah > 0 ? ke.max[i] - benda.min[i] + 0.01 : ke.min[i] - benda.max[i] - 0.01;
+  });
+  const titikTitik = permukaan(benda).map((p) => p.map((v, i) => v + awal[i]));
+  const batas = ke.max[n] - ke.min[n] + benda.max[n] - benda.min[n] + 0.1;
+  let maju = 0;
+  for (let ulangan = 0; ulangan < 100; ulangan++) {
+    let celah = Infinity;
+    for (const p of titikTitik) {
+      const q = [p[0], p[1], p[2]];
+      q[n] -= arah * maju;
+      celah = Math.min(celah, ke.jarak(q[0], q[1], q[2]));
+    }
+    if (celah < 1e-4) break;
+    maju += celah;
+    if (maju > batas) throw new Error(`tempel: benda tidak mengenai apa pun di sisi ${sisi}; periksa geser`);
+  }
+  // baru ditanam setelah bersentuhan, supaya dinding tipis tidak ditembus
+  const d = awal.slice();
+  d[n] -= arah * (maju + masuk);
+  return geser(benda, d);
+}
+
 /** Gabungkan dengan sambungan melebur selebar k meter (0 = tajam) */
 export function lebur(k, ...isi) {
   const min = [0, 1, 2].map((i) => Math.min(...isi.map((s) => s.min[i])) - k / 4);
@@ -136,4 +263,42 @@ export function jadikanMesh(s, { detail, kilap = 0.6 } = {}) {
   g.setAttribute("color", new THREE.Float32BufferAttribute(warna, 3));
   g.setIndex(indeks);
   return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kilap }));
+}
+
+// Kelompokkan permukaan yang saling menempel; lebih dari satu kelompok berarti ada yang melayang
+export function periksa(meshes, toleransi) {
+  const titikTitik = [], induk = [];
+  const cari = (i) => { while (induk[i] !== i) i = induk[i] = induk[induk[i]]; return i; };
+  const satukan = (a, b) => { induk[cari(a)] = cari(b); };
+  for (const m of meshes) {
+    const p = m.geometry.attributes.position, awal = induk.length, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      induk.push(induk.length);
+      titikTitik.push(v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).toArray());
+    }
+    const idx = m.geometry.index?.array ?? Array.from({ length: p.count }, (_, i) => i);
+    for (let i = 0; i < idx.length; i += 3) {
+      satukan(awal + idx[i], awal + idx[i + 1]);
+      satukan(awal + idx[i], awal + idx[i + 2]);
+    }
+  }
+  // titik yang berdekatan (walau beda permukaan) dianggap bersentuhan
+  const sel = new Map(), kunci = (a, b, c) => `${a},${b},${c}`;
+  titikTitik.forEach((p, i) => {
+    const [a, b, c] = p.map((v) => Math.floor(v / toleransi));
+    for (let x = -1; x <= 1; x++)
+      for (let y = -1; y <= 1; y++)
+        for (let z = -1; z <= 1; z++) {
+          const j = sel.get(kunci(a + x, b + y, c + z));
+          if (j !== undefined) satukan(i, j);
+        }
+    sel.set(kunci(a, b, c), i);
+  });
+  const kelompok = new Map();
+  titikTitik.forEach((p, i) => {
+    const k = cari(i);
+    if (!kelompok.has(k)) kelompok.set(k, new THREE.Box3());
+    kelompok.get(k).expandByPoint(new THREE.Vector3(...p));
+  });
+  return [...kelompok.values()];
 }
