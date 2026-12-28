@@ -91,7 +91,27 @@ fn op_kilat_waktu() -> f64 {
     AWAL.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
 }
 
-deno_core::extension!(kilat, ops = [op_kilat_aset, op_kilat_gambar, op_kilat_waktu]);
+/// Tulis log ke folder Download. Satu file per kali app dibuka, ditimpa tiap ada hasil baru.
+#[op2]
+#[string]
+fn op_kilat_simpan(#[string] isi: String) -> Result<String, JsErrorBox> {
+    static NAMA: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let nama = NAMA.get_or_init(|| {
+        let detik = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        format!("kilat3d-log-{detik}.txt")
+    });
+    #[cfg(target_os = "android")]
+    let folder = std::path::PathBuf::from("/storage/emulated/0/Download");
+    #[cfg(not(target_os = "android"))]
+    let folder = std::env::var_os("HOME").map_or_else(|| ".".into(), |h| std::path::PathBuf::from(h).join("Downloads"));
+    let jalur = folder.join(nama);
+    std::fs::create_dir_all(&folder)
+        .and_then(|()| std::fs::write(&jalur, isi))
+        .map_err(|e| JsErrorBox::generic(format!("{}: {e}", jalur.display())))?;
+    Ok(jalur.display().to_string())
+}
+
+deno_core::extension!(kilat, ops = [op_kilat_aset, op_kilat_gambar, op_kilat_waktu, op_kilat_simpan]);
 
 pub fn ekstensi() -> deno_core::Extension {
     kilat::init()

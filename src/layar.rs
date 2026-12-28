@@ -177,6 +177,12 @@ impl Layar {
         eval(&mut self.js, "kilat.tombol.join('|')")
     }
 
+    /// Pemberitahuan singkat dari JavaScript
+    pub fn toast(&mut self) -> Result<String, String> {
+        let _guard = self.rt.enter();
+        eval(&mut self.js, "kilat.toast")
+    }
+
     /// Teks tambahan dari JavaScript untuk ditampilkan di layar
     pub fn catatan(&mut self) -> Result<String, String> {
         let _guard = self.rt.enter();

@@ -1,7 +1,7 @@
 // Lingkungan "mirip browser" untuk three.js: canvas, requestAnimationFrame, dan teks info.
 // SHADER_TEKS diisi dari Rust. Adegannya ada di game.js.
 // skala: resolusi render dibanding layar (diperbesar lagi oleh Android). catatan: teks tambahan di layar.
-globalThis.kilat = { error: "", gpu: "", ms: 0, skala: 1, catatan: "", tombol: [], ketuk() {}, pungut: false };
+globalThis.kilat = { error: "", gpu: "", ms: 0, skala: 1, catatan: "", tombol: [], ketuk() {}, pungut: false, toast: "" };
 globalThis.self = globalThis.window = globalThis;
 globalThis.performance = { now: () => kilat.ms };
 // Layar HP hanya bisa dibaca lewat gambar, jadi error three.js ikut ditampilkan

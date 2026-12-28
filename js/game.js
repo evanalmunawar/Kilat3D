@@ -1,6 +1,7 @@
 // Uji banyak karakter. Modelnya ditulis dengan three.js (karakter.js), lalu diubah menjadi .glb
 // saat build (tools/ekspor), jadi HP tinggal memuatnya.
-// Tombol di bawah layar: detail model, jumlah karakter, dan gabung mesh.
+// Tombol di bawah layar: detail model, jumlah karakter, dan gabung mesh. Tiap setelan yang diukur
+// dicatat ke file di folder Download. Ketuk bagian atas layar untuk menguji semua kombinasi.
 import * as THREE from "three";
 import { pass, renderOutput, rtt } from "three/tsl";
 import { fxaa } from "three/addons/tsl/display/FXAANode.js";
@@ -87,7 +88,10 @@ const pilihan = { model: "RINGAN", jumlah: 1, gabung: "YA" };
 let barisan = [], kolom = 1, baris = 1;
 const terpilih = () => model[pilihan.model][pilihan.gabung];
 function susun() {
-  for (const k of barisan) scene.remove(k.badan);
+  for (const k of barisan) {
+    scene.remove(k.badan);
+    k.badan.traverse((o) => o.isSkinnedMesh && o.skeleton.dispose());
+  }
   kolom = Math.min(pilihan.jumlah, pilihan.jumlah > 5 ? 4 : 3);
   baris = Math.ceil(pilihan.jumlah / kolom);
   const { asli, clip } = terpilih();
@@ -114,15 +118,69 @@ function aturKamera() {
   camera.lookAt(0, 0.8, -(baris - 1) * 0.4);
 }
 
-// ---------- tombol ----------
-let jumlahFrame = 0, totalAnimasi = 0, totalGambar = 0, cpu = "MENGUKUR...";
-kilat.ketuk = (x, y) => {
-  if (y < 0.8) return;
-  if (x < 1 / 3) pilihan.model = pilihan.model === "RINGAN" ? "PENUH" : "RINGAN";
-  else if (x < 2 / 3) pilihan.jumlah = JUMLAH[(JUMLAH.indexOf(pilihan.jumlah) + 1) % JUMLAH.length];
-  else pilihan.gabung = pilihan.gabung === "YA" ? "TIDAK" : "YA";
-  jumlahFrame = totalAnimasi = totalGambar = 0;
+// ---------- pencatat hasil ----------
+const PEMANASAN = 2000, UKUR = 3000; // ms setelah setelan diganti
+const catatanHasil = new Map(); // satu baris per setelan; diukur ulang berarti ditimpa
+let mulai = -1, awal = -1, jumlahFrame = 0, totalAnimasi = 0, totalGambar = 0, cpu = "MENGUKUR...";
+let antreanUji = [], toast = "", toastSampai = 0;
+
+const ulangiUkur = () => {
+  mulai = awal = -1;
   cpu = "MENGUKUR...";
+};
+const beriTahu = (teks, ms) => {
+  toast = teks;
+  toastSampai = ms + 2500;
+};
+
+function simpan(ms) {
+  const isi = [
+    `Kilat3D | GPU: ${kilat.gpu} | render ${lebar}x${tinggi} | AA FXAA`,
+    "model,jumlah,gabung,fps,cpu_animasi_ms,cpu_gambar_ms,mesh,segitiga",
+    ...catatanHasil.values(),
+  ].join("\n") + "\n";
+  try {
+    const jalur = Deno.core.ops.op_kilat_simpan(isi);
+    beriTahu(`TERSIMPAN (${catatanHasil.size} HASIL)\n${jalur.split("/").slice(-2).join("/")}`, ms);
+  } catch (e) {
+    beriTahu(`GAGAL MENYIMPAN\n${e.message}`, ms);
+  }
+}
+
+function selesaiUkur(ms) {
+  const fps = Math.round(jumlahFrame * 1000 / (ms - awal));
+  const animasi = (totalAnimasi / jumlahFrame).toFixed(1), gambarMs = (totalGambar / jumlahFrame).toFixed(1);
+  cpu = `CPU ANIMASI: ${animasi} ms\nCPU GAMBAR: ${gambarMs} ms`;
+  const m = terpilih(), { model: nama, jumlah, gabung } = pilihan;
+  catatanHasil.set(`${nama}|${jumlah}|${gabung}`,
+    [nama, jumlah, gabung, fps, animasi, gambarMs, m.mesh * jumlah, m.segitiga * jumlah].join(","));
+  awal = -2; // sudah dicatat, tidak diukur lagi sampai setelan berubah
+  if (antreanUji.length) {
+    Object.assign(pilihan, antreanUji.shift());
+    susun();
+    ulangiUkur();
+    if (antreanUji.length % 4 === 0) simpan(ms); // simpan bertahap kalau app keburu ditutup
+  } else {
+    simpan(ms);
+  }
+}
+
+// ---------- tombol ----------
+kilat.ketuk = (x, y) => {
+  if (y < 0.3) {
+    // ketuk bagian atas layar: uji semua kombinasi sendiri
+    antreanUji = ["RINGAN", "PENUH"].flatMap((nama) =>
+      JUMLAH.flatMap((jumlah) => ["TIDAK", "YA"].map((gabung) => ({ model: nama, jumlah, gabung }))));
+    Object.assign(pilihan, antreanUji.shift());
+  } else if (y < 0.8) {
+    return;
+  } else {
+    antreanUji = [];
+    if (x < 1 / 3) pilihan.model = pilihan.model === "RINGAN" ? "PENUH" : "RINGAN";
+    else if (x < 2 / 3) pilihan.jumlah = JUMLAH[(JUMLAH.indexOf(pilihan.jumlah) + 1) % JUMLAH.length];
+    else pilihan.gabung = pilihan.gabung === "YA" ? "TIDAK" : "YA";
+  }
+  ulangiUkur();
   susun();
 };
 
@@ -150,15 +208,22 @@ function gambar(ms) {
   const t1 = waktu();
   menunggu = 0;
   pipa.render();
-  totalAnimasi += t1 - t0;
-  totalGambar += waktu() - t1 - menunggu;
-  if (++jumlahFrame === 30) {
-    cpu = `CPU ANIMASI: ${(totalAnimasi / 30).toFixed(1)} ms\nCPU GAMBAR: ${(totalGambar / 30).toFixed(1)} ms`;
+  const sesudah = waktu();
+  if (mulai < 0) mulai = ms;
+  if (awal === -1 && ms - mulai >= PEMANASAN) {
+    awal = ms;
     jumlahFrame = totalAnimasi = totalGambar = 0;
+  } else if (awal >= 0) {
+    jumlahFrame++;
+    totalAnimasi += t1 - t0;
+    totalGambar += sesudah - t1 - menunggu;
+    if (ms - awal >= UKUR) selesaiUkur(ms);
   }
+  if (ms > toastSampai) toast = "";
+  kilat.toast = toast;
 
   const m = terpilih();
-  kilat.catatan = `RENDER: ${lebar}x${tinggi}\nSEGITIGA: ${m.segitiga * pilihan.jumlah}\nMESH: ${m.mesh * pilihan.jumlah}\n${cpu}`;
+  kilat.catatan = `${antreanUji.length ? `UJI OTOMATIS, SISA ${antreanUji.length + 1}` : "KETUK ATAS: UJI OTOMATIS"}\nRENDER: ${lebar}x${tinggi}\nSEGITIGA: ${m.segitiga * pilihan.jumlah}\nMESH: ${m.mesh * pilihan.jumlah}\n${cpu}`;
 }
 susun();
 requestAnimationFrame(gambar);

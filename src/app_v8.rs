@@ -55,6 +55,7 @@ impl App {
         for (i, label) in layar.tombol()?.split('|').enumerate() {
             titik.extend(teks::di(&format!("[{}]", label.replace('\n', "]\n[")), w, h, i as f32 / 3.0, 0.86));
         }
+        titik.extend(teks::di(&layar.toast()?, w, h, 0.0, 0.77));
         self.teks_lama = self.teks_baru()?;
         match self.layar.as_mut() {
             Some(layar) => layar.teks(&titik),
@@ -65,7 +66,7 @@ impl App {
     /// Isi teks dari JavaScript (tanpa bagian yang berubah tiap frame), untuk tahu kapan perlu digambar ulang
     fn teks_baru(&mut self) -> Result<String, String> {
         let Some(layar) = self.layar.as_mut() else { return Ok(String::new()) };
-        Ok(layar.catatan()? + &layar.tombol()?)
+        Ok(layar.catatan()? + &layar.tombol()? + &layar.toast()?)
     }
 
     fn ketuk(&mut self, x: f64, y: f64) -> Result<(), String> {
