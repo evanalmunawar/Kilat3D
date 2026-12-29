@@ -2,8 +2,9 @@
 // model.js cukup menulis bentuk; semua fungsi di bentuk.js tersedia tanpa import.
 import * as THREE from "three";
 import * as bentuk from "./bentuk.js";
+import * as orang from "./manusia.js";
 
-Object.assign(globalThis, bentuk, { THREE });
+Object.assign(globalThis, bentuk, orang, { THREE });
 const P = kilat.argumen; // { dari, lihat, fov, ukuran, keluar, detail }
 
 const mulai = Date.now();
@@ -11,12 +12,12 @@ const file = await import("./model.js");
 if (!file.default) throw new Error("model.js harus punya `export default` berisi bentuk");
 const model = new THREE.Group();
 let halus = 0;
-const daftar = [file.default].flat();
+const daftar = [file.default].flat(Infinity);
 const besar = (s) => Math.max(...s.max.map((v, i) => v - s.min[i]));
 const terbesar = Math.max(...daftar.filter((s) => !s.isObject3D).map(besar), 0);
 for (const isi of daftar) {
   // tiap bentuk dapat voxel sesuai ukurannya, tapi yang kecil tidak dibuat berlebihan
-  const detail = P.detail ?? (isi.isObject3D ? 0 : Math.max(besar(isi) / 110, terbesar / 220));
+  const detail = P.detail ?? isi.detail ?? (isi.isObject3D ? 0 : Math.max(besar(isi) / 110, terbesar / 220));
   halus = Math.max(halus, detail);
   model.add(isi.isObject3D ? isi : bentuk.jadikanMesh(isi, { detail }));
 }
@@ -103,6 +104,7 @@ const kelompok = bentuk.periksa(meshes, Math.max(halus * 2, radius / 200))
 const temuan = kelompok.slice(1, 9).map((k) =>
   `  TERPISAH: bagian berukuran ${tiga(k.getSize(new THREE.Vector3()))} di ${tiga(k.getCenter(new THREE.Vector3()))} tidak menempel ke bagian terbesar`);
 kilat.laporan = [
+  ...[file.default.laporan ?? []].flat(),
   `ukuran (m): ${tiga(ukuran)}`,
   `batas bawah: ${tiga(kotak.min)}`,
   `batas atas: ${tiga(kotak.max)}`,

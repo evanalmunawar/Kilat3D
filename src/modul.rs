@@ -40,6 +40,7 @@ impl Modul {
             "vendor/addons/utils/SkeletonUtils.js",
             "vendor/addons/tsl/display/FXAANode.js",
             "bentuk.js",
+            "manusia.js",
             "render.js"
         );
         let model = (url("model.js")?, deno_core::FastString::from(model));

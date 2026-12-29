@@ -1,6 +1,7 @@
 // Bentuk dari matematika (SDF). Tiap bentuk tahu jarak sebuah titik ke permukaannya (negatif = di
 // dalam), warnanya, dan kotak pembatasnya. 1 satuan = 1 meter, y ke atas, depan = +z.
 import * as THREE from "three";
+export { THREE };
 
 const bentuk = (jarak, warna, min, max) => ({ jarak, warna, min, max });
 const rgb = (w) => new THREE.Color(w).toArray();

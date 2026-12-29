@@ -48,6 +48,46 @@ Benjolan dan bercak yang lebih kecil dari `--detail` tidak akan terlihat jelas.
 - Lakukan `tempel` sebelum `kerut`.
 - Contoh: `contoh/orang.js`, `contoh/vas.js`.
 
+## Manusia
+
+    const orang = manusia({ umur: 30, tinggi: 170, berat: 65, gender: "pria" });
+    export default orang;
+    export const kamera = orang.kamera.badan; // atau .wajah, .mata
+
+Wajib: `umur` (tahun), `tinggi` (cm), `berat` (kg), `gender` (`"pria"`/`"wanita"`).
+Sisanya opsional. Angka ukuran: 1 = normal. Salah nama akan ditolak berikut daftar yang benar.
+
+| Isian | Pilihan |
+|---|---|
+| `kulit` | warna |
+| `kepala` | `ukuran`, `lebar`, `dalam` |
+| `wajah` | `bentuk` (`oval`, `bulat`, `kotak`, `hati`, `panjang`), atau atur `dahi`, `pipi`, `rahang`, `dagu` |
+| `mata` | `jarak`, `naik` (-1..1), `lebar`, `buka`, `miring` (derajat), `iris`, `warna`, `kelopak` (0 = tanpa) |
+| `alis` | `tebal`, `naik`, `lengkung`, `miring`, `warna` |
+| `hidung` | `panjang`, `lebar`, `mancung` |
+| `mulut` | `lebar`, `tebal`, `senyum` (-1..1), `warna` |
+| `telinga`, `tangan` | `ukuran` |
+| `leher` | `panjang`, `tebal` |
+| `bahu`, `pinggang`, `pinggul` | `lebar` |
+| `dada` | `ukuran` (wanita 18 tahun ke atas) |
+| `lengan` | `panjang`, `tebal`, `angkat` (derajat) |
+| `kaki` | `tebal`, `renggang` |
+| `rambut` | `gaya` (`botak`, `pendek`, `panjang`, `sanggul`), `warna` |
+| `baju`, `celana`, `sepatu` | `warna` |
+
+Bentuk sendiri untuk satu bagian, pakai fungsi bentuk apa saja:
+
+    ganti: { rambut: (u, asli) => gabung(asli, bola([0, u.H, 0], 0.05, { warna: "#24170f" })) }
+
+`u` berisi ukuran dalam meter (`H`, `tk` = tinggi kepala, `dagu`, `bahuY`, `mata` = tinggi mata,
+`muka` = z permukaan wajah, `W` = setengah lebar kepala).
+
+### Debug
+
+- `export default bagian(orang, "mata", "kelopak");` menampilkan bagian itu saja.
+- `debug: true` memberi tiap bagian warna berbeda.
+- Nama bagian: `kepala`, `mata`, `kelopak`, `alis`, `mulut`, `rambut`, `lengan`, `baju`, `celana`, `sepatu`.
+
 ## Menyambung tanpa menghitung posisi
 
 Jangan menghitung koordinat sambungan sendiri, pakai `tempel`:
