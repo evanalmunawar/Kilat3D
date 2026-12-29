@@ -37,7 +37,20 @@ isian.position.set(-2, 1, -2);
 const sisi = Math.max(1, Math.ceil(radius * 2)) * 2;
 const lantai = new THREE.GridHelper(sisi, sisi * 2, "#555a6e", "#3d4152");
 lantai.position.y = kotak.min.y - 0.001;
-scene.add(model, lampu, isian, new THREE.HemisphereLight("#ffffff", "#66605c", 1.4), lantai);
+// bayangan jatuh: tanpa ini benda terlihat melayang dan datar
+model.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+lampu.position.normalize().multiplyScalar(radius * 4).add(pusat);
+lampu.target.position.copy(pusat);
+lampu.castShadow = true;
+lampu.shadow.mapSize.set(2048, 2048);
+lampu.shadow.normalBias = radius / 200;
+Object.assign(lampu.shadow.camera, { left: -radius * 1.5, right: radius * 1.5, top: radius * 1.5, bottom: -radius * 1.5,
+  near: radius, far: radius * 7 });
+const alas = new THREE.Mesh(new THREE.PlaneGeometry(sisi, sisi), new THREE.ShadowMaterial({ opacity: 0.35 }));
+alas.rotation.x = -Math.PI / 2;
+alas.position.y = kotak.min.y - 0.002;
+alas.receiveShadow = true;
+scene.add(alas, lampu.target, model, lampu, isian, new THREE.HemisphereLight("#ffffff", "#66605c", 1.4), lantai);
 
 const bulatkan = (v) => Math.round(v * 100) / 100;
 const otomatis = (nama, arah) => {
@@ -54,6 +67,7 @@ const canvas = { width: S, height: S, style: {}, getContext: () => kilat.context
 const renderer = new THREE.WebGPURenderer({ canvas, context: kilat.context, device: kilat.device, antialias: true,
   outputBufferType: THREE.UnsignedByteType });
 await renderer.init();
+renderer.shadowMap.enabled = true;
 const target = new THREE.RenderTarget(S, S, { colorSpace: THREE.SRGBColorSpace, samples: 4 });
 renderer.setRenderTarget(target);
 

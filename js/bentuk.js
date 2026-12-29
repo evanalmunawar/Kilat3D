@@ -262,7 +262,8 @@ export function jadikanMesh(s, { detail, kilap = 0.6 } = {}) {
   g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(warna, 3));
   g.setIndex(indeks);
-  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kilap }));
+  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true,
+    roughness: s.bahan?.kasar ?? kilap, metalness: s.bahan?.logam ?? 0 }));
 }
 
 // Kelompokkan permukaan yang saling menempel; lebih dari satu kelompok berarti ada yang melayang
@@ -302,3 +303,118 @@ export function periksa(meshes, toleransi) {
   });
   return [...kelompok.values()];
 }
+
+// ---------- bentuk organik dan benda bubut ----------
+/** Elips pejal: jari-jari berbeda tiap sumbu (kepala, pipi, buah, batu) */
+export function elips(pusat, jari, { warna } = {}) {
+  const [cx, cy, cz] = pusat, [rx, ry, rz] = jari;
+  return dasar((x, y, z) => {
+    const a = x - cx, b = y - cy, c = z - cz;
+    const k0 = Math.hypot(a / rx, b / ry, c / rz), k1 = Math.hypot(a / rx ** 2, b / ry ** 2, c / rz ** 2);
+    return k1 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, ry, rz);
+  }, warna, pusat.map((v, i) => v - jari[i]), pusat.map((v, i) => v + jari[i]));
+}
+
+// lengkung Catmull-Rom: lewat semua titik kendali
+const halus = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (p2 - p0) * t +
+  (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t * t * t);
+const lengkung = (titikTitik, bagi) => {
+  const hasil = [], n = titikTitik.length;
+  for (let i = 0; i < n - 1; i++) {
+    const [a, b, c, d] = [i - 1, i, i + 1, i + 2].map((j) => titikTitik[jepit(j, 0, n - 1)]);
+    for (let s = 0; s < bagi; s++) hasil.push(b.map((_, k) => halus(a[k], b[k], c[k], d[k], s / bagi)));
+  }
+  hasil.push(titikTitik[n - 1]);
+  return hasil;
+};
+
+/** Pipa lengkung lewat titik-titik; tiap titik [x,y,z,jari]. Lengan, jari, rambut, gagang, ranting. */
+export function pipa(titikTitik, { warna } = {}) {
+  if (titikTitik.length < 2) throw new Error("pipa: minimal 2 titik [x,y,z,jari]");
+  const p = lengkung(titikTitik, 8);
+  const ruas = p.slice(1).map((b, i) => kapsul(p[i].slice(0, 3), b.slice(0, 3), Math.max(p[i][3], 1e-4), { r2: Math.max(b[3], 1e-4) }));
+  return dasar((x, y, z) => {
+    let d = Infinity;
+    for (const r of ruas) d = Math.min(d, r.jarak(x, y, z));
+    return d;
+  }, warna, [0, 1, 2].map((i) => Math.min(...ruas.map((r) => r.min[i]))), [0, 1, 2].map((i) => Math.max(...ruas.map((r) => r.max[i]))));
+}
+
+/** Penampang elips bertumpuk dari bawah ke atas; tiap irisan [y, lebarSetengah, dalamSetengah, z?]. Badan, betis, sepatu. */
+export function loft(irisan, { warna, x: cx = 0, z: cz = 0 } = {}) {
+  if (irisan.length < 2) throw new Error("loft: minimal 2 irisan [y, rx, rz, z?]");
+  if (irisan.some((s, i) => i && s[0] <= irisan[i - 1][0])) throw new Error("loft: y harus naik");
+  const data = lengkung(irisan.map(([y, rx, rz, z = 0]) => [y, rx, rz, z]), 12);
+  const bawah = irisan[0][0], atas = irisan.at(-1)[0];
+  const lebar = Math.max(...data.map((s) => s[1])), dalam = Math.max(...data.map((s) => s[2]));
+  const zs = data.map((s) => s[3]);
+  return dasar((x, y, z) => {
+    const yy = jepit(y, bawah, atas);
+    let i = 1;
+    while (i < data.length - 1 && data[i][0] < yy) i++;
+    const a = data[i - 1], b = data[i], t = jepit((yy - a[0]) / (b[0] - a[0] || 1), 0, 1);
+    const rx = Math.max(a[1] + (b[1] - a[1]) * t, 1e-4), rz = Math.max(a[2] + (b[2] - a[2]) * t, 1e-4);
+    const u = x - cx, w = z - cz - (a[3] + (b[3] - a[3]) * t);
+    const k0 = Math.hypot(u / rx, w / rz), k1 = Math.hypot(u / rx ** 2, w / rz ** 2);
+    const sisi = k1 ? (k0 * (k0 - 1)) / k1 : -Math.min(rx, rz), ujung = Math.max(bawah - y, y - atas);
+    return (Math.hypot(Math.max(sisi, 0), Math.max(ujung, 0)) + Math.min(Math.max(sisi, ujung), 0)) * 0.8;
+  }, warna, [cx - lebar, bawah, cz + Math.min(...zs) - dalam], [cx + lebar, atas, cz + Math.max(...zs) + dalam]);
+}
+
+/** Benda bubut: profil [[jari, y], ...] diputar mengelilingi sumbu y, dilengkungkan halus (tajam = garis lurus). Vas, botol, gelas, kaki meja. */
+export function bubut(profil, { warna, pusat = [0, 0, 0], tajam = false } = {}) {
+  if (profil.length < 2) throw new Error("bubut: minimal 2 titik [jari, y]");
+  const garis = tajam ? profil : lengkung(profil, 8).map(([r, y]) => [Math.max(r, 0), y]);
+  const p = [[0, garis[0][1]], ...garis, [0, garis.at(-1)[1]]];
+  const [cx, cy, cz] = pusat, R = Math.max(...p.map((v) => v[0]));
+  const ys = p.map((v) => v[1]);
+  return dasar((x, y, z) => {
+    const r = Math.hypot(x - cx, z - cz), h = y - cy;
+    let d = Infinity, dalam = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+      const [ax, ay] = p[j], ex = p[i][0] - ax, ey = p[i][1] - ay;
+      // rusuk di sumbu putar bukan permukaan
+      if (ax || p[i][0]) {
+        const t = jepit(((r - ax) * ex + (h - ay) * ey) / (ex * ex + ey * ey || 1), 0, 1);
+        d = Math.min(d, Math.hypot(r - ax - ex * t, h - ay - ey * t));
+      }
+      if (ay > h !== p[i][1] > h && r < ax + (ex * (h - ay)) / ey) dalam = !dalam;
+    }
+    return dalam ? -d : d;
+  }, warna, [cx - R, cy + Math.min(...ys), cz - R], [cx + R, cy + Math.max(...ys), cz + R]);
+}
+
+// ---------- permukaan dan bahan ----------
+const acak = (x, y, z) => {
+  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+// derau halus 0..1
+function derau(x, y, z) {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+  const [u, v, w] = [x - i, y - j, z - k].map((t) => t * t * (3 - 2 * t));
+  const campur = (a, b, t) => a + (b - a) * t;
+  const baris = (b, c) => campur(acak(i, b, c), acak(i + 1, b, c), u);
+  return campur(campur(baris(j, k), baris(j + 1, k), v), campur(baris(j, k + 1), baris(j + 1, k + 1), v), w);
+}
+
+/** Kerutan/serat di permukaan. dalam = tinggi benjolan (m), ukuran = lebar benjolan (m, angka atau [x,y,z]) */
+export function kerut(s, { dalam = 0.002, ukuran = 0.02 } = {}) {
+  const [a, b, c] = [ukuran].flat().length === 3 ? ukuran : [ukuran, ukuran, ukuran];
+  return { ...s,
+    jarak: (x, y, z) => s.jarak(x, y, z) + (derau(x / a, y / b, z / c) - 0.5) * dalam,
+    min: s.min.map((v) => v - dalam / 2), max: s.max.map((v) => v + dalam / 2) };
+}
+
+/** Campur warna kedua berupa bercak; ukuran [x,y,z] yang lonjong jadi serat kayu */
+export function corak(s, warna, { ukuran = 0.02, kuat = 1 } = {}) {
+  const [a, b, c] = [ukuran].flat().length === 3 ? ukuran : [ukuran, ukuran, ukuran];
+  const lain = rgb(warna);
+  return { ...s, warna: (x, y, z) => {
+    const t = jepit((derau(x / a, y / b, z / c) - 0.5) * 3 + 0.5, 0, 1) * kuat;
+    return s.warna(x, y, z).map((v, i) => v + (lain[i] - v) * t);
+  } };
+}
+
+/** Bahan seluruh mesh: kasar 0..1, logam 0..1. Pakai paling luar, per anggota `export default`. */
+export const bahan = (s, { kasar = 0.6, logam = 0 } = {}) => ({ ...s, bahan: { kasar, logam } });

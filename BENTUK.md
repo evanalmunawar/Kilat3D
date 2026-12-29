@@ -14,6 +14,13 @@ Semua fungsi di bawah tersedia tanpa `import`. 1 = 1 meter, `y` ke atas, depan m
 | `kotak(pusat, [lebar, tinggi, dalam], {bulat, warna})` | kotak, `bulat` = jari-jari sudut |
 | `silinder(a, b, r, {bulat, warna})` | tabung berujung rata |
 | `torus(pusat, r, tebal, {sumbu, warna})` | cincin; `sumbu` = arah lubang |
+| `elips(pusat, [rx,ry,rz], {warna})` | elips pejal: kepala, pipi, buah |
+| `pipa([[x,y,z,jari], ...], {warna})` | pipa lengkung lewat titik-titik: lengan, jari, rambut, gagang |
+| `loft([[y, rx, rz, z?], ...], {warna, x, z})` | penampang elips bertumpuk, `y` naik: badan, pinggul |
+| `bubut([[jari, y], ...], {warna, pusat, tajam})` | profil diputar di sumbu `y`: vas, botol, gelas |
+| `kerut(s, {dalam, ukuran})` | benjolan atau serat di permukaan |
+| `corak(s, warna2, {ukuran, kuat})` | bercak warna kedua; `ukuran` lonjong `[x,y,z]` = serat kayu |
+| `bahan(s, {kasar, logam})` | kilap dan logam; pasang paling luar, per anggota `export default` |
 | `gabung(a, b, ...)` | satukan, sambungan tajam: untuk benda buatan (perabot, alat) |
 | `lebur(k, a, b, ...)` | satukan dengan sambungan melebur selebar `k`: untuk benda organik |
 | `potong(a, b)` | lubangi `a` dengan `b` |
@@ -21,6 +28,25 @@ Semua fungsi di bawah tersedia tanpa `import`. 1 = 1 meter, `y` ke atas, depan m
 | `putar(s, [rx,ry,rz], poros)` | putar dalam derajat; poros bawaan = tengah bentuk |
 | `cermin(s, "x")` | bentuk plus bayangannya (`"x"` kiri-kanan, `"z"` depan-belakang) |
 | `ulang(s, n, [x,y,z])` | `n` salinan berjarak tetap |
+| `elips(pusat, [rx,ry,rz], {warna})` | bola lonjong: kepala, buah, batu |
+| `pipa([[x,y,z,jari], ...], {warna})` | pipa lengkung lewat semua titik, tebal bisa berubah: lengan, ekor, ranting, gagang |
+| `loft([[y, rx, rz, z?], ...], {warna, x, z})` | irisan elips bertumpuk (`y` naik; `rx`, `rz` = setengah lebar dan dalam): badan, pinggul, botol gepeng |
+| `bubut([[jari, y], ...], {warna, pusat, tajam})` | profil diputar di sumbu y: vas, gelas, pion; `tajam: true` = garis lurus |
+| `kerut(s, {dalam, ukuran})` | benjolan di permukaan; `ukuran` `[x,y,z]` lonjong jadi alur |
+| `corak(s, warna2, {ukuran, kuat})` | bercak warna kedua; `ukuran` lonjong jadi serat kayu |
+| `bahan(s, {kasar, logam})` | kilap dan logam, 0..1 |
+
+`bahan` berlaku untuk satu mesh: pasang paling luar, pada anggota daftar `export default`
+(hilang kalau sesudahnya digabung atau digeser). Pakai `kerut` sesudah `tempel`.
+Benjolan dan bercak yang lebih kecil dari `--detail` tidak akan terlihat jelas.
+
+## Supaya terlihat nyata
+
+- Pakai ukuran asli (orang dewasa ±1,7 m, kepala ±0,22 m, meja ±0,75 m).
+- Benda organik: `pipa` dan `loft` yang disatukan dengan `lebur`, jangan tumpukan bola dan kapsul.
+- Beri tiap bahan `bahan()` sendiri: kulit 0.55, kain 0.85, keramik 0.2, logam `kasar 0.25, logam 0.8`.
+- Lakukan `tempel` sebelum `kerut`.
+- Contoh: `contoh/orang.js`, `contoh/vas.js`.
 
 ## Menyambung tanpa menghitung posisi
 
