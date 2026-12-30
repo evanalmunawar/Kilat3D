@@ -3,8 +3,10 @@
 import * as THREE from "three";
 import * as bentuk from "./bentuk.js";
 import * as orang from "./manusia.js";
+import * as nyata from "./manusia-nyata.js";
+import * as kenyal from "./kenyal.js";
 
-Object.assign(globalThis, bentuk, orang, { THREE });
+Object.assign(globalThis, bentuk, orang, nyata, kenyal, { THREE });
 const P = kilat.argumen; // { dari, lihat, fov, ukuran, keluar, detail }
 
 const mulai = Date.now();
@@ -98,7 +100,7 @@ const tiga = (v) => v.toArray().map(bulatkan).join(", ");
 // pemeriksaan yang pasti, supaya tidak hanya mengandalkan penglihatan
 model.updateMatrixWorld(true);
 const meshes = [];
-model.traverse((o) => o.isMesh && meshes.push(o));
+model.traverse((o) => o.isMesh && !o.userData.tanpaPeriksa && meshes.push(o));
 const kelompok = bentuk.periksa(meshes, Math.max(halus * 2, radius / 200))
   .sort((a, b) => b.getSize(new THREE.Vector3()).lengthSq() - a.getSize(new THREE.Vector3()).lengthSq());
 const temuan = kelompok.slice(1, 9).map((k) =>

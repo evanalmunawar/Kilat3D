@@ -88,6 +88,48 @@ Bentuk sendiri untuk satu bagian, pakai fungsi bentuk apa saja:
 - `debug: true` memberi tiap bagian warna berbeda.
 - Nama bagian: `kepala`, `mata`, `kelopak`, `alis`, `mulut`, `rambut`, `lengan`, `baju`, `celana`, `sepatu`.
 
+## Manusia realistis
+
+    const orang = manusiaNyata({ umur: 28, tinggi: 170, berat: 62, gender: "pria" });
+    export default orang;
+    export const kamera = orang.kamera.wajah; // atau .badan, .mata
+
+Wajib sama dengan `manusia()`. Anatominya dari mesh dasar + morph MakeHuman (aset CC0).
+Opsional (1 = normal):
+
+| Isian | Pilihan |
+|---|---|
+| `kulit`, `otot` (0..1) | |
+| `etnis` | `asia`, `kaukasia`, `afrika` (bobot campuran) |
+| `kepala` | `lebar`, `dalam`, `tinggi` |
+| `wajah` | `bentuk` (`oval`, `bulat`, `kotak`, `hati`, `segitiga`), `dagu`, `rahang`, `pipi` |
+| `mata` | `jarak`, `naik` (-1..1), `lebar`, `buka`, `miring` (derajat), `warna` |
+| `alis` | `tebal`, `naik`, `warna` |
+| `hidung` | `panjang`, `lebar`, `mancung` |
+| `mulut` | `lebar`, `tebal`, `senyum` (-1..1), `warna` |
+| `telinga` | `ukuran` |
+| `leher` | `panjang`, `tebal` |
+| `bahu`, `pinggang`, `pinggul` | `lebar` |
+| `dada` | `ukuran` (wanita 18 tahun ke atas) |
+| `lengan` | `angkat` (derajat) |
+| `rambut` | `gaya` (`botak`, `pendek`, `panjang`, `sanggul`), `warna` |
+| `baju`, `celana`, `sepatu` | `warna` |
+| `morph` | `{ "nose-hump-incr": 0.6 }` (nama morph langsung) |
+| `debug` | `true` = tiap bagian badan beda warna |
+
+Belum ada: `ganti`, `mata.kelopak`, `alis.lengkung` (masih khusus `manusia()`).
+Kalau laporan menulis PERHATIKAN, berat yang diminta tidak tercapai.
+
+## Kulit kenyal
+
+    const k = kulitKenyal(orang);                       // kekakuan, rambat, redaman bisa diatur
+    k.tekan(orang.titik.pipiKiri, [-0.008, 0, -0.008]); // tahan tekanan
+    k.lepas();                                          // lepaskan, kulit memantul kembali
+    k.langkah(dt);                                      // panggil tiap frame
+
+Titik: `pipiKiri`, `pipiKanan`, `hidung`, `dahi`, `dagu`. Berlaku untuk mesh `kulit` saja
+(wajah, leher, tangan). Mata dan alis belum ikut bergerak.
+
 ## Menyambung tanpa menghitung posisi
 
 Jangan menghitung koordinat sambungan sendiri, pakai `tempel`:

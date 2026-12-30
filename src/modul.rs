@@ -41,6 +41,8 @@ impl Modul {
             "vendor/addons/tsl/display/FXAANode.js",
             "bentuk.js",
             "manusia.js",
+            "manusia-nyata.js",
+            "kenyal.js",
             "render.js"
         );
         let model = (url("model.js")?, deno_core::FastString::from(model));
@@ -77,6 +79,7 @@ impl ModuleLoader for Modul {
 #[buffer]
 fn op_kilat_aset(#[string] nama: String) -> Result<Vec<u8>, JsErrorBox> {
     match nama.as_str() {
+        "manusia.bin" => Ok(include_bytes!("../aset/manusia.bin").to_vec()),
         "karakter.glb" => Ok(include_bytes!("../aset/karakter.glb").to_vec()),
         "karakter-ringan.glb" => Ok(include_bytes!("../aset/karakter-ringan.glb").to_vec()),
         _ => Err(JsErrorBox::generic(format!("aset tidak ada: {nama}"))),

@@ -1,0 +1,2 @@
+aset/manusia.bin dibuat oleh tools/paket-manusia.py dari mesh dasar, morph, dan bobot rig
+MakeHuman (https://github.com/makehumancommunity/makehuman), yang dirilis sebagai CC0.
